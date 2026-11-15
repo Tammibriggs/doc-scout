@@ -416,9 +416,6 @@ class GitHub:
             return [{"full_name": n.get("nameWithOwner"), "archived": bool(n.get("isArchived"))} for n in nodes if n]
         return self.get_json(f"/users/{owner}/repos", params={"sort": "pushed", "per_page": 100})
 
-    def get_issue(self, full_name: str, number: int) -> dict[str, Any]:
-        return self.get_json(f"/repos/{full_name}/issues/{number}")
-
     def list_open_pulls(self, full_name: str) -> list[dict]:
         """The 30 most recently updated open PRs, with description and (with a token) changed files."""
         if self.has_token:

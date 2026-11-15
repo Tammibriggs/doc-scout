@@ -219,3 +219,30 @@ def test_issue_search_and_owner_repos_come_from_graphql_with_only_the_fields_use
     ]
     assert seen[0] == {"q": "is:issue label:docs api in:title sort:updated-desc", "first": 50}
     assert gh.list_owner_repos("org") == [{"full_name": "org/app-docs", "archived": False}, {"full_name": "org/old", "archived": True}]
+
+
+def test_an_answer_that_isnt_json_is_asked_again_then_counts_as_a_server_error():
+    from docscout.find.github import GitHubError
+
+    gateway = httpx.Response(200, html="<html><head><title>502 Bad Gateway</title></head></html>")  # as on 15 Nov, with a success status
+    answer = httpx.Response(200, json={"data": {"r0": {"nameWithOwner": "org/app"}}})
+    gh, clock = client(graphql_handler_any(iter([gateway, httpx.Response(200, content=b""), answer])))
+    assert gh.graphql_batch("query { r0: repository(owner: \"org\", name: \"app\") { nameWithOwner } }") == ({"r0": {"nameWithOwner": "org/app"}}, set())
+    assert clock.slept == [2, 4]
+
+    gh, _ = client(graphql_handler_any(iter([gateway] * 3)))
+    with pytest.raises(GitHubError) as raised:  # a look splits the batch, a run skips the repo: nothing stops
+        gh.graphql_batch("query { r0: repository(owner: \"org\", name: \"app\") { nameWithOwner } }")
+    assert raised.value.status == 502
+
+    gh, _ = client(lambda req: httpx.Response(200, content=b"<html>"))
+    with pytest.raises(GitHubError):
+        gh.get_json("/repos/org/app")
+
+
+def graphql_handler_any(answers):
+    def handler(req):
+        assert req.url.path == "/graphql" and req.method == "POST"
+        return next(answers)
+
+    return handler

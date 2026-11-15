@@ -30,6 +30,9 @@ API_URL = "https://api.github.com"
 MAX_TARBALL_BYTES = 60 * 1024 * 1024
 
 PR_WINDOW_DAYS = 180  # the health check counts pull requests closed in this window
+# An answer that should be JSON and isn't (an empty body, or an HTML error page sent with a success
+# status: three runs failed on it, 11-15 Nov) is asked again this many times, then counts as a 502.
+NOT_JSON_TRIES = 3
 # Pages of 50: measured live, asking for 100 at once took 12-28 s, 50 usually 1-5 s.
 _PULLS_QUERY = """
 query($owner: String!, $name: String!, $states: [PullRequestState!], $after: String) {
@@ -234,10 +237,24 @@ class GitHub:
             return resp
         raise GitHubError(resp.status_code, "gave up after repeated failures")
 
+    def _json_request(self, method: str, path: str, **kwargs: Any) -> tuple[Any, httpx.Response]:
+        """:meth:`request`, for an answer that should be JSON: one that isn't is asked again like a
+        server error, and then raises a 502, so callers treat it as GitHub failing (a look splits
+        its batch; a repo is skipped) instead of the run stopping. Returns the body and the response."""
+        for attempt in range(NOT_JSON_TRIES):
+            resp = self.request(method, path, **kwargs)
+            try:
+                return resp.json(), resp
+            except ValueError:
+                log.info("GitHub's answer to %s %s wasn't JSON (HTTP %s); asking again", method, path, resp.status_code)
+                if attempt < NOT_JSON_TRIES - 1:
+                    self._sleep(2 ** (attempt + 1))
+        raise GitHubError(502, f"the answer to {method} {path} wasn't JSON after {NOT_JSON_TRIES} tries")
+
     def get_json(
         self, path: str, *, params: dict[str, Any] | None = None, resource: str = "core", retry_not_found: bool = False
     ) -> Any:
-        return self.request("GET", path, params=params, resource=resource, retry_not_found=retry_not_found).json()
+        return self._json_request("GET", path, params=params, resource=resource, retry_not_found=retry_not_found)[0]
 
     # ------------------------------------------------------------------ endpoints
 
@@ -245,8 +262,7 @@ class GitHub:
         """Run a GraphQL query (needs a token) and return its ``data``."""
         not_found_retried = False
         for _ in range(4):
-            resp = self.request("POST", "/graphql", json={"query": query, "variables": variables}, resource="graphql")
-            body = resp.json()
+            body, resp = self._json_request("POST", "/graphql", json={"query": query, "variables": variables}, resource="graphql")
             errors = body.get("errors") or []
             if not errors:
                 return body.get("data") or {}
@@ -274,8 +290,7 @@ class GitHub:
         its ``data`` and the aliases GitHub couldn't find (a deleted or private repo or issue
         fails only its own part of the answer). Other errors raise as in :meth:`graphql`."""
         for _ in range(4):
-            resp = self.request("POST", "/graphql", json={"query": query}, resource="graphql")
-            body = resp.json()
+            body, resp = self._json_request("POST", "/graphql", json={"query": query}, resource="graphql")
             errors = body.get("errors") or []
             missing = {".".join(str(p) for p in e.get("path") or []) for e in errors if e.get("type") == "NOT_FOUND"}
             others = [e for e in errors if e.get("type") != "NOT_FOUND"]

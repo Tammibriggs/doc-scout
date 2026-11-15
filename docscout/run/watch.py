@@ -21,7 +21,7 @@ from docscout.run.db import StoredFinding
 
 log = logging.getLogger(__name__)
 
-BATCH = 60
+BATCH = 30  # picks per request: 60 took GitHub 10-12 s, at its time limit, and sometimes failed (15 Nov); 30 take about 5 s
 SMALLEST = 5  # a batch GitHub can't answer (502 on 6 Nov) is split down to this size
 
 

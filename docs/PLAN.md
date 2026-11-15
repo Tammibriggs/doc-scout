@@ -23,7 +23,7 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 | **Deadline** | | | **Mon 19 Oct** |
 | **M4. Read external docs** | | **After the deadline** | |
 | **M5. macOS and Windows support** | launchd and Task Scheduler setup, notifications and file lock on both, CI on 3 operating systems, `pipx` packaging, a fresh-install test on real machines | **After the deadline** | |
-| **M6. Open picks stay listed, and stay true** | Planned 6 Nov (section 21), after the website's list fell to 9: open picks listed with no age limit; a look for changes at every listed pick every 6 hours (one request per 60 picks); the gap measured again when its docs change, health every 7 days; claims per gap, with open PRs measured instead of judged; Gemma checks that each help request asks for the measured work; bounty programs filtered. ✅ Steps 6a–6d built and passed (6–7 Nov), deployed 6 Nov. 6e: ✅ README, public skill and plan (7 Nov); ⏳ 3 days of runs; ⏳ the next 10 new help requests labeled | | After the deadline: steps 6a–6e |
+| **M6. Open picks stay listed, and stay true** | Planned 6 Nov (section 21), after the website's list fell to 9: open picks listed with no age limit; a look for changes at every listed pick every 6 hours (one request per 30 picks; 60 until 15 Nov); the gap measured again when its docs change, health every 7 days; claims per gap, with open PRs measured instead of judged; Gemma checks that each help request asks for the measured work; bounty programs filtered. ✅ Steps 6a–6d built and passed (6–7 Nov), deployed 6 Nov. 6e: ✅ README, public skill and plan (7 Nov); ⏳ 3 days of runs; ⏳ the next 10 new help requests labeled | | After the deadline: steps 6a–6e |
 
 **If the schedule slips:** the "if time allows" items go first, then M2 shrinks to first steps only. M1's must-ship items stay, because without them the tool can't tell you what to fix.
 
@@ -507,7 +507,7 @@ hacktoberfest/
     measure/  evaluate.py ✅ reclassify.py ✅ llm_eval.py ✅ bench.py ✅ claims_eval.py ✅ (M6: `docscout eval-claims`)
     hosted/   picks.py ✅ atlas.py ✅ atlas_store.py ✅ billing.py ✅ web.py ✅ search.py ✅ job.py ✅ templates/index.html ✅ (section 20)
     (M4: find/safe_fetch.py)
-  tests/ ✅ 304 tests (262 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅
+  tests/ ✅ 305 tests (263 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅
 ```
 
 ## 17. Risks
@@ -637,7 +637,7 @@ In the first run, 16 of the 60 passed the health checks. Render started with an 
 
 **The candidate pool ran dry by 24 Oct** (found 5 Nov). The runs of 17–23 Oct checked the full 200 repos and published 5–15 picks each, and the 7-day list grew to about 70. By 24 Oct DocScout had checked about 3,000 repos: every awesome-selfhosted app in the star range (1,115) and every page of the 24 repo-search slices, each gone through 2–4 times. A checked repo isn't checked again for 90 days (`recheck_after_days`), so since 25 Oct a run finds only the repos new to its sources: 9–152 (about 50 on average) instead of 200, and 0–3 new picks. The older picks left the 7-day list, which fell to 9 on 5 Nov. Nothing was deleted: the picks are still in Atlas. Decided 6 Nov: open picks stay listed and are kept true (M6, section 21); more sources come after it.
 
-**Code search added** (10 Nov, after only 3 picks were added on 9 Nov; section 8, source 4). Of the 3,520 repos checked by then, awesome-selfhosted gave 1,116 (44 of the 93 listed picks), repo search 1,910 (39) and help requests 494 (10). Checked live and read-only on 10 Nov: the first pages of the 16 queries gave 1,436 repos new to DocScout, and 191 passed the cheap checks, which now cost nothing. Of a random 40 of those 191, run through the full checks without Gemma: 18 have fewer than 2 committers in 90 days, 2 no merged outside PR, 4 no reportable gap, and 16 a spec with gaps, 11 of them scoring at least 25 (`min_score`). So a main run, with about 150 of its 200 repos from code search, should reach Gemma's 30-review cap; how many Gemma accepts is open, since code search also finds libraries, SDKs and clients (flask-security, an iOS app). Each full check took 5–8 s, so the main run grows by about 20 minutes. Deeper in the results fewer pass the cheap checks: 4–5% of new repos with an `openapi.yaml` under 1 KB, 8% at 2 KB and at 20 KB (200 each, 10 Nov), so the queue starts with the largest files, and a run reads about 25–35 pages, up to 4 minutes of waiting for code search's 10 requests a minute. With the splitting, all of the about 380,000 results can be reached, enough for months at about 150 full checks a run. Big projects (405 turned away for their size) stay off for now.
+**Code search added** (10 Nov, after only 3 picks were added on 9 Nov; section 8, source 4). Of the 3,520 repos checked by then, awesome-selfhosted gave 1,116 (44 of the 93 listed picks), repo search 1,910 (39) and help requests 494 (10). Checked live and read-only on 10 Nov: the first pages of the 16 queries gave 1,436 repos new to DocScout, and 191 passed the cheap checks, which now cost nothing. Of a random 40 of those 191, run through the full checks without Gemma: 18 have fewer than 2 committers in 90 days, 2 no merged outside PR, 4 no reportable gap, and 16 a spec with gaps, 11 of them scoring at least 25 (`min_score`). So a main run, with about 150 of its 200 repos from code search, should reach Gemma's 30-review cap; how many Gemma accepts is open, since code search also finds libraries, SDKs and clients (flask-security, an iOS app). Each full check took 5–8 s, so the main run grows by about 20 minutes. Deeper in the results fewer pass the cheap checks: 4–5% of new repos with an `openapi.yaml` under 1 KB, 8% at 2 KB and at 20 KB (200 each, 10 Nov), so the queue starts with the largest files, and a run reads about 25–35 pages, up to 4 minutes of waiting for code search's 10 requests a minute. With the splitting, all of the about 380,000 results can be reached, enough for months at about 150 full checks a run. Big projects (405 turned away for their size) stay off for now. Live from 11 Nov: the five main runs to 15 Nov checked 131–177 repos each, Gemma reviewed 28–30 (its cap is 30) and 21–27 new picks were added each day, so the website listed 216 picks on 15 Nov, up from 93. A main run now takes 1½–2¼ hours, not the 20 extra minutes estimated.
 
 **⏳ Still to do:**
 - ✅ Gemma 4 31B on the 58 labels: 85% precision, 90% recall (section 2);
@@ -688,8 +688,9 @@ Every listed pick is still open, and every line on its card was checked recently
 - A renamed repo keeps its pick under the new name. If the new name is already in the memory, the two records merge, so the project isn't listed twice.
 - Each card shows when it was found and when it was last checked: "Found 20 Oct · checked 2 hours ago".
 
-**2. A look at what changed, every 6 hours: one request per 60 picks.**
+**2. A look at what changed, every 6 hours: one request per 30 picks** (60 until 15 Nov).
 - One GraphQL request asks, for each pick: its current name, whether it's archived, its last push, the version of the measured docs file, its open PRs (how many, and the latest update), and each help-request issue's state, update time and comment count.
+  - 15 Nov: three runs had failed (11, 14 and 15 Nov) when GitHub answered the look's first request with something that wasn't JSON, which stopped the run. Timed that day on the 190 listed picks: a request for 60 picks took GitHub 10–12 s, at its time limit, and the first try came back as a 502 with an HTML page; 30 picks take about 5 s. So a request asks about 30 picks, and an answer that isn't JSON is asked again (after 2 and 4 s), then counts as a GitHub failure like a 502: the batch is split, and picks GitHub still can't answer for wait for the next look.
   - Checked 6 Nov: 120 picks in 2 requests and 19 seconds, 1 point each of the 5,000 an hour. Renames are followed, and a deleted repo or issue fails only its own part of the answer.
 - The answers are kept with the pick (`details.watch`) and compared with the last look:
   - docs file changed: measure it again in this run;
@@ -750,8 +751,8 @@ Projected from the 6 Nov checks, per day:
 
 | Listed picks | Looks | Claim checks | Gap and health checks | Gemma questions | Added time |
 |---|---|---|---|---|---|
-| 120 (today) | 4 × 2 requests | about 60 picks, in about 6 requests | about 3 gap checks and 17 health checks | about 5 | 5–10 min in the daily run, about 2 min in each of the others |
-| 1,000 | 4 × 17 requests | about 500 picks, in about 50 requests | about 25 and 140 | up to 60 (the caps) | 45–60 min in the daily run, most of it Gemma's 30 questions; 5–15 min in each of the others |
+| 120 (today) | 4 × 4 requests | about 60 picks, in about 6 requests | about 3 gap checks and 17 health checks | about 5 | 5–10 min in the daily run, about 2 min in each of the others |
+| 1,000 | 4 × 34 requests | about 500 picks, in about 50 requests | about 25 and 140 | up to 60 (the caps) | 45–60 min in the daily run, most of it Gemma's 30 questions; 5–15 min in each of the others |
 
 **8. Laptop and website.**
 

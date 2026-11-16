@@ -10,6 +10,12 @@ they may see. Atlas keeps each pick in two parts, joined when read (:mod:`docsco
 and a page asks only for what it shows: the free picks, a page of 10, or the fields the search reads.
 Templates escape every value (Jinja2 autoescape), and links are only the GitHub URLs prepared in
 :mod:`docscout.hosted.picks`.
+
+The API (``/api``, 16 Nov) gives every open pick as JSON, free and read-only, for the contribution
+skill (``skills/propose-api-docs-contribution``) and anyone's AI agent: the website's filters,
+search and orders, in pages, and one pick in full. Free for now, so it bypasses the website's
+paywall; payments are still in Stripe's test mode. It reads the list from Atlas once per
+published version.
 """
 
 from __future__ import annotations
@@ -20,19 +26,20 @@ import math
 import os
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, RedirectResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Route
 from starlette.templating import Jinja2Templates
 
 from docscout.hosted import atlas_database, required_secret
 from docscout.hosted.billing import PRICE_CENTS, BillingError
-from docscout.hosted.picks import EFFORT, FREE_PICKS
+from docscout.hosted.picks import EFFORT, FREE_PICKS, newest_positions
 from docscout.hosted.search import MAX_QUERY, search, suggestions
 from docscout.run.sanitize import clean, is_github_url
 
@@ -53,6 +60,12 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "same-origin",
 }
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+API_LIMIT = 50  # picks per page of /api/picks unless asked
+API_MAX_LIMIT = 100
+API_HEADERS = {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*"}
+# What /api/picks shows of each pick, enough to shortlist; /api/picks/{owner}/{repo} has every field.
+SUMMARY = ("full_name", "url", "rank", "score", "reported", "new", "checked", "language", "stars", "description", "topics",
+           "effort", "gap_heading", "headline", "published", "outside_prs", "claimed_out", "partly", "work", "work_left", "work_noun")  # fmt: skip
 
 
 
@@ -81,6 +94,18 @@ def picks_link(*, page: int = 1, sort: str = "best", size: str | None = None, he
     params += [("size", size)] if size in SIZES else []
     params += [("help", "1")] if help_only else []
     return ("/?" + urlencode(params) if params else "/") + "#picks"
+
+
+def _whole(value: str) -> int | None:
+    """A whole number from a query parameter, or None."""
+    return int(value) if value.isdigit() else None
+
+
+def _iso(when: datetime | None) -> str | None:
+    """A publish time for the API; Atlas returns times without a timezone (UTC)."""
+    if when is None:
+        return None
+    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).isoformat(timespec="seconds")
 
 
 def sign_pass(subscription_id: str, expires: int, secret: str) -> str:
@@ -206,12 +231,106 @@ def create_app(
     async def healthz(request: Request) -> Response:
         return PlainTextResponse("ok")
 
+    # ------------------------------------------------------------------ the API (free, read-only)
+
+    read: dict[str, Any] = {}  # the published version the API last read, and its picks
+
+    def current() -> tuple[Any, list[dict[str, Any]]]:
+        """The published list, read from Atlas once per version (the job publishes every 6 hours)."""
+        listing = atlas.listing()
+        if read.get("version") != listing.version:
+            read.clear()
+            read.update(version=listing.version, picks=atlas.list_picks(listing))
+        return listing, read["picks"]
+
+    def api(data: dict[str, Any], status: int = 200) -> Response:
+        return JSONResponse(data, status_code=status, headers=API_HEADERS)
+
+    def detail_url(pick: dict[str, Any]) -> str:
+        return f"{public_url.rstrip('/')}/api/picks/{pick.get('full_name')}"
+
+    async def api_index(request: Request) -> Response:
+        listing = atlas.listing()
+        base = public_url.rstrip("/")
+        return api({
+            "about": "DocScout's open picks: open-source projects that serve a REST API, have measured gaps in their API docs, "
+                     "and merge pull requests from outside contributors. Checked every 6 hours. Free and read-only.",
+            "updated": _iso(listing.updated),
+            "total": listing.count,
+            "endpoints": {
+                f"{base}/api/picks": {
+                    "what": f"open picks, best first, {API_LIMIT} a page; each with a summary and the link to the whole pick",
+                    "q": "words a project is about, as in the website's search (\"ai\", \"payments\", \"go\")",
+                    "size": "small, medium or big: the job's size (the card's effort)",
+                    "help": "1: only picks whose maintainers asked for this work",
+                    "sort": "best (the default) or latest: newest first",
+                    "page": "1 and up",
+                    "limit": f"picks per page, 1 to {API_MAX_LIMIT}",
+                },
+                f"{base}/api/picks/{{owner}}/{{repo}}": {"what": "one open pick with every field the website shows"},
+            },
+            "skill": "https://github.com/Tammibriggs/doc-scout/tree/main/skills/propose-api-docs-contribution",
+        })
+
+    async def api_picks(request: Request) -> Response:
+        params = request.query_params
+        size, sort, help_only = params.get("size"), params.get("sort", "best"), params.get("help", "0")
+        page, limit = _whole(params.get("page", "1")), _whole(params.get("limit", str(API_LIMIT)))
+        problems = []
+        if size is not None and size not in SIZES:
+            problems.append(f"size must be one of {', '.join(SIZES)}")
+        if sort not in ("best", "latest"):
+            problems.append("sort must be best or latest")
+        if help_only not in ("0", "1"):
+            problems.append("help must be 1 or 0")
+        if page is None or page < 1:
+            problems.append("page must be a whole number from 1")
+        if limit is None or not 1 <= limit <= API_MAX_LIMIT:
+            problems.append(f"limit must be a whole number from 1 to {API_MAX_LIMIT}")
+        if problems:
+            return api({"error": "; ".join(problems)}, 400)
+        assert page is not None and limit is not None
+        listing, picks = current()
+        chosen = picks
+        if sort == "latest":  # as on the website: the day it was found, then the best score
+            places = newest_positions(picks)
+            chosen = [picks[i] for i in sorted(range(len(picks)), key=places.__getitem__)]
+        if size:
+            chosen = [p for p in chosen if p.get("effort") == EFFORT[SIZES[size]]]
+        if help_only == "1":
+            chosen = [p for p in chosen if p.get("issues")]
+        q = clean(params.get("q", "")[:MAX_QUERY], MAX_QUERY) or None
+        if q:
+            chosen = search(chosen, q)
+        start = (page - 1) * limit
+        return api({
+            "updated": _iso(listing.updated),
+            "total": len(picks),
+            "matching": len(chosen),
+            "page": page,
+            "pages": max(1, math.ceil(len(chosen) / limit)),
+            "limit": limit,
+            "picks": [{**{k: p.get(k) for k in SUMMARY}, "asked_for_help": bool(p.get("issues")), "detail": detail_url(p)}
+                      for p in chosen[start : start + limit]],
+        })  # fmt: skip
+
+    async def api_pick(request: Request) -> Response:
+        name = f"{request.path_params['owner']}/{request.path_params['repo']}"
+        listing, picks = current()
+        pick = next((p for p in picks if str(p.get("full_name", "")).lower() == name.lower()), None)
+        if pick is None:
+            return api({"error": f"{clean(name, 140)} isn't an open pick now", "picks": f"{public_url.rstrip('/')}/api/picks"}, 404)
+        return api({"updated": _iso(listing.updated), "pick": {**pick, "asked_for_help": bool(pick.get("issues"))}})
+
     return Starlette(
         routes=[
             Route("/", index),
             Route("/subscribe", subscribe, methods=["POST"]),
             Route("/subscribed", subscribed),
             Route("/healthz", healthz),
+            Route("/api", api_index),
+            Route("/api/picks", api_picks),
+            Route("/api/picks/{owner}/{repo}", api_pick),
         ]
     )
 

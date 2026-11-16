@@ -600,3 +600,74 @@ def test_the_first_run_moves_the_sqlite_memory_kept_in_gridfs(tmp_path, now, mon
     assert AtlasStore(atlas.db).repo("org/app")["status"] == "reported" and [p["full_name"] for p in atlas.picks] == ["org/app"]
     assert job.move_sqlite_memory(atlas, AtlasStore(atlas.db)) is None  # once only: the collections aren't empty now
     assert atlas.db.findings.count_documents({}) == 1
+
+
+# ---------------------------------------------------------------------- the API (free, read-only)
+
+
+def api_sample():
+    picks = sample_picks(12)
+    for p in picks[:4]:
+        p["effort"] = "Small job"
+    for p in picks[4:6]:
+        p["effort"] = "Big job"
+    picks[1]["issues"] = picks[5]["issues"] = [{"title": "#3 Document the API", "url": None}]
+    picks[2]["description"] = "Photo library with face search"
+    picks[8]["reported"], picks[3]["reported"] = "2026-11-15T04:15:00+00:00", "2026-11-14T04:15:00+00:00"
+    return picks
+
+
+def test_the_api_gives_every_pick_free_with_the_websites_choices():
+    picks = api_sample()
+    c = client(FakeAtlas(picks))  # no subscription
+    body = c.get("/api/picks").json()
+    assert (body["total"], body["matching"], body["pages"], body["limit"]) == (12, 12, 1, 50)
+    assert [p["full_name"] for p in body["picks"]] == [p["full_name"] for p in picks]
+    first = body["picks"][0]
+    assert first["detail"] == f"{PUBLIC}/api/picks/org/app1" and first["asked_for_help"] is False and "findings" not in first  # a summary
+    site = subscriber(picks)
+    for query in ("size=small", "size=big&help=1", "help=1", "sort=latest", "q=photo", "sort=latest&size=small"):
+        listed = [p["full_name"] for p in c.get(f"/api/picks?{query}&limit=10").json()["picks"]]
+        assert listed == names(site.get(f"/?{query}").text), query  # the same picks a subscriber's page shows
+    page = c.get("/api/picks?limit=5&page=3").json()
+    assert [p["full_name"] for p in page["picks"]] == ["org/app11", "org/app12"] and page["pages"] == 3
+    assert c.get("/api/picks?page=9").json()["picks"] == []
+
+
+def test_the_api_gives_one_pick_in_full():
+    picks = api_sample()
+    c = client(FakeAtlas(picks))
+    resp = c.get("/api/picks/ORG/App2")  # names in any case
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("application/json")
+    assert resp.headers["access-control-allow-origin"] == "*"
+    assert resp.json()["pick"] == picks[1] | {"asked_for_help": True}
+    gone = c.get("/api/picks/org/nothing")
+    assert gone.status_code == 404 and "isn't an open pick" in gone.json()["error"]
+    about = c.get("/api").json()
+    assert about["total"] == 12 and f"{PUBLIC}/api/picks" in about["endpoints"]
+
+
+def test_the_api_explains_choices_it_doesnt_offer():
+    c = client(FakeAtlas(sample_picks(3)))
+    for query, words in (("size=huge", "small, medium, big"), ("sort=old", "best or latest"), ("help=yes", "1 or 0"),
+                         ("page=0", "page"), ("page=x", "page"), ("limit=0", "limit"), ("limit=101", "1 to 100")):  # fmt: skip
+        resp = c.get(f"/api/picks?{query}")
+        assert resp.status_code == 400 and words in resp.json()["error"], query
+
+
+def test_the_api_reads_the_list_from_atlas_once_per_version(now):
+    class Counting(FakeAtlas):
+        reads = 0
+
+        def list_picks(self, listing, *args, **kw):
+            self.reads += 1
+            return super().list_picks(listing, *args, **kw)
+
+    atlas = Counting(sample_picks(5))
+    c = client(atlas)
+    c.get("/api/picks")
+    c.get("/api/picks?size=small&q=app")
+    c.get("/api/picks/org/app2")
+    assert atlas.reads == 1
+    atlas.publish(sample_picks(7), now)  # the job's next run
+    assert c.get("/api/picks").json()["total"] == 7 and atlas.reads == 2

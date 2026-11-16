@@ -98,6 +98,13 @@ def _issue(issue: dict[str, Any]) -> dict[str, Any]:
     return {"title": clean(f"#{issue.get('number')} {issue.get('title', '')}", 140), "url": _trusted(str(issue.get("html_url", "")))}
 
 
+def newest_positions(picks: list[dict[str, Any]]) -> dict[int, int]:
+    """Each pick's place newest first (the day it was found, then the best score), the website's
+    and the API's "newest first"; equal picks keep their published order."""
+    order = sorted(range(len(picks)), key=lambda i: (str(picks[i].get("reported") or ""), picks[i].get("score") or 0), reverse=True)
+    return {i: place for place, i in enumerate(order)}
+
+
 def open_picks(store: Store, now: datetime, min_units: int = 0) -> list[dict[str, Any]]:
     """Every open pick (M6, ``[picks] keep_open``): reported and not since taken off the list, and
     either found in the last 7 days or through its first checks under M6. Best first, with the

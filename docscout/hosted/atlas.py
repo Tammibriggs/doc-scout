@@ -47,6 +47,8 @@ from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import BulkWriteError
 
+from docscout.hosted.picks import newest_positions
+
 STATE_FILE = "docscout.db"  # the SQLite memory kept in GridFS until 18 Oct
 PICKS = "open_picks"  # the small part of each pick: one document per pick, per version
 CONTENT = "pick_content"  # the rest of each pick: one document per distinct content, shared by versions
@@ -68,13 +70,6 @@ class Listing:
     count: int
 
 
-def _newest_positions(picks: list[dict[str, Any]]) -> dict[int, int]:
-    """Each pick's place newest first (the day it was found, then the best score), the website's
-    "newest first"; equal picks keep their published order."""
-    order = sorted(range(len(picks)), key=lambda i: (str(picks[i].get("reported") or ""), picks[i].get("score") or 0), reverse=True)
-    return {i: place for place, i in enumerate(order)}
-
-
 def _content_key(content: dict[str, Any]) -> str:
     """The key of a pick's content, made from the content itself: the same content, the same key."""
     text = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
@@ -83,7 +78,7 @@ def _content_key(content: dict[str, Any]) -> str:
 
 def _parts(picks: list[dict[str, Any]], version: str) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     """Each pick split in two: its small part for this version, and its content by key."""
-    newest = _newest_positions(picks)
+    newest = newest_positions(picks)
     small, contents = [], {}
     for i, pick in enumerate(picks):
         content = {k: v for k, v in pick.items() if k not in PER_VERSION}

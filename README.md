@@ -28,6 +28,15 @@ Use it on the [website](https://docscout-web.onrender.com/), run it yourself [on
 
 Before you start on a pick, comment on the issue, or open one, so the next writer, and DocScout, can see you're on it.
 
+### The API
+
+Every open pick is also available as JSON, free and with no key, for now. [docscout-web.onrender.com/api](https://docscout-web.onrender.com/api) describes it.
+
+- `GET /api/picks`: open picks, best first, 50 a page, each with a summary and a link to the whole pick. It takes the website's choices: `q` to search, `size` (`small`, `medium` or `big`), `help=1` for picks whose maintainers asked for help, and `sort=latest`, plus `page` and `limit` (up to 100).
+- `GET /api/picks/owner/repo`: one pick, with every field the website shows.
+
+The list changes when the job publishes, every 6 hours, and `updated` says when it last did.
+
 ## Install
 
 Requires Python 3.11 or newer.
@@ -194,21 +203,26 @@ Repos are only checked again after 90 days (`[discovery] recheck_after_days`), a
 
 ## Use it from your own AI agent
 
-If you'd rather ask an AI agent such as Claude Code, the same method is available as a skill: [skills/find-api-docs-to-contribute/SKILL.md](skills/find-api-docs-to-contribute/SKILL.md). It tells the agent where to look, how to check a project will merge outside help, how to count the gaps in a spec or in prose docs, and what does and doesn't count as someone already working on them.
+If you'd rather ask an AI agent such as Claude Code, two skills give it DocScout's method:
 
-**Install it for Claude Code** (for all your projects):
+- **[propose-api-docs-contribution](skills/propose-api-docs-contribution/SKILL.md)** starts from DocScout's open picks, through the API. It shortlists the picks that fit you and recommends one, after ruling out projects someone is already on and projects that only work by breaking another platform's terms. It then looks for past issues that show what the missing docs cost, checked against the docs as they were when each issue was filed. When you ask, it drafts an issue proposing the work, with a link behind every claim. You post the issue yourself. Ask, for example, "Help me choose a DocScout pick and propose the docs work".
+- **[find-api-docs-to-contribute](skills/find-api-docs-to-contribute/SKILL.md)** searches GitHub itself, without DocScout's picks. It tells the agent where to look, how to check a project will merge outside help, how to count the gaps in a spec or in prose docs, and what does and doesn't count as someone already working on them. Ask, for example, "Find me open-source API docs I could contribute to".
+
+**Install them for Claude Code** (for all your projects):
 
 ```bash
-mkdir -p ~/.claude/skills/find-api-docs-to-contribute
-curl -fsSL https://raw.githubusercontent.com/Tammibriggs/doc-scout/main/skills/find-api-docs-to-contribute/SKILL.md \
-  -o ~/.claude/skills/find-api-docs-to-contribute/SKILL.md
+for skill in propose-api-docs-contribution find-api-docs-to-contribute; do
+  mkdir -p ~/.claude/skills/$skill
+  curl -fsSL https://raw.githubusercontent.com/Tammibriggs/doc-scout/main/skills/$skill/SKILL.md \
+    -o ~/.claude/skills/$skill/SKILL.md
+done
 ```
 
-Then ask, for example, "Find me open-source API docs I could contribute to", or type `/find-api-docs-to-contribute`. To use it in a single project instead, put the folder in that project's `.claude/skills/`. The skill follows the open [Agent Skills](https://agentskills.io) format, so other agents that support it can use the same folder.
+You can also type `/propose-api-docs-contribution` or `/find-api-docs-to-contribute`. To use one in a single project instead, put its folder in that project's `.claude/skills/`. Both skills follow the open [Agent Skills](https://agentskills.io) format, so other agents that support it can use the same folders.
 
 The agent needs the GitHub API: the GitHub CLI logged in (`gh auth login`), or a token in `GITHUB_TOKEN`.
 
-**DocScout or the skill?** In the comparison ([results](docs/comparison/RESULTS.md), round 2), an agent with an earlier version of this skill found twice as many projects worth acting on (6 against 3) and got more of its gap claims right (96% against 81%). DocScout's picks were worth acting on more often (3 of 4, against 6 of 10), and it took 8.5 minutes and no tokens, where the agent took 46 minutes and about 324,000 tokens. DocScout runs every day by itself; the agent searches when you ask.
+**DocScout or the search skill?** In the comparison ([results](docs/comparison/RESULTS.md), round 2), an agent with an earlier version of this skill found twice as many projects worth acting on (6 against 3) and got more of its gap claims right (96% against 81%). DocScout's picks were worth acting on more often (3 of 4, against 6 of 10), and it took 8.5 minutes and no tokens, where the agent took 46 minutes and about 324,000 tokens. DocScout runs every day by itself; the agent searches when you ask.
 
 ## Stage M0: check the tool finds the right projects
 

@@ -24,6 +24,7 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 | **M4. Read external docs** | | **After the deadline** | |
 | **M5. macOS and Windows support** | launchd and Task Scheduler setup, notifications and file lock on both, CI on 3 operating systems, `pipx` packaging, a fresh-install test on real machines | **After the deadline** | |
 | **M6. Open picks stay listed, and stay true** | Planned 6 Nov (section 21), after the website's list fell to 9: open picks listed with no age limit; a look for changes at every listed pick every 6 hours (one request per 30 picks; 60 until 15 Nov); the gap measured again when its docs change, health every 7 days; claims per gap, with open PRs measured instead of judged; Gemma checks that each help request asks for the measured work; bounty programs filtered. ✅ Steps 6a–6d built and passed (6–7 Nov), deployed 6 Nov. 6e: ✅ README, public skill and plan (7 Nov); ⏳ 3 days of runs; ⏳ the next 10 new help requests labeled | | After the deadline: steps 6a–6e |
+| **M7. A contribution skill and an open API** | Planned and built 16 Nov (section 22): a free, read-only JSON API with every open pick (`/api`), and a skill that helps a writer choose a pick, gather evidence of what the gap costs, and draft an issue proposing the work. ⏳ Deploy; try the skill on a real pick; fix the misreads it lists | | After the deadline |
 
 **If the schedule slips:** the "if time allows" items go first, then M2 shrinks to first steps only. M1's must-ship items stay, because without them the tool can't tell you what to fix.
 
@@ -494,6 +495,7 @@ hacktoberfest/
   pyproject.toml ✅  LICENSE ✅  README.md ✅  CLAUDE.md ✅  render.yaml ✅  deploy/render.toml ✅  .github/workflows/ci.yml (M5)
   docs/ PLAN.md ✅  comparison/ METHOD.md ✅ RESULTS.md ✅ skill/SKILL.md ✅ (as tested; frozen)
   skills/find-api-docs-to-contribute/SKILL.md ✅   # the public skill, for Claude Code and other Agent Skills tools
+  skills/propose-api-docs-contribution/SKILL.md ✅   # M7: choose a DocScout pick, gather evidence, draft the issue (section 22)
   docscout/
     cli.py ✅  __main__.py ✅  errors.py ✅      # init set profile run status schedule draft done ignore score discover eval bench-llm
     settings/ config.py ✅ profile.py ✅ languages.py ✅ setup_wizard.py ✅ default_config.toml ✅
@@ -507,7 +509,7 @@ hacktoberfest/
     measure/  evaluate.py ✅ reclassify.py ✅ llm_eval.py ✅ bench.py ✅ claims_eval.py ✅ (M6: `docscout eval-claims`)
     hosted/   picks.py ✅ atlas.py ✅ atlas_store.py ✅ billing.py ✅ web.py ✅ search.py ✅ job.py ✅ templates/index.html ✅ (section 20)
     (M4: find/safe_fetch.py)
-  tests/ ✅ 305 tests (263 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅
+  tests/ ✅ 309 tests (263 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅
 ```
 
 ## 17. Risks
@@ -601,6 +603,7 @@ For writers who'd rather not run anything: no terminal, and no 6 GB of free memo
     - a word naming a kind of project expands to the words its projects use: "ai" also finds `llm`, `rag` and `machine-learning`; 19 kinds, from AI and blockchain to healthcare. Words a project uses rather than is about stay out of the lists, tried on the 92 picks of 8 Nov: "docker", database engines, "dashboard", "raspberry pi", bare "streaming" (an AI gateway's streamed answers matched "media") and "orchestration" (AI agents matched "devops"). On those picks: AI 25, media 13, storage 10, DevOps 9, monitoring 9, blockchain 1;
     - in memory, not Atlas Search (decided 8 Nov, kept 10 Nov when the picks were split in two): a search reads the four searched fields of every pick (about 350 bytes each, joined inside Atlas), then asks for the page's picks by name. Atlas Search would add typo tolerance and relevance ranking the list doesn't need yet, and tests that mongomock can't run. Worth revisiting once the list is in the thousands, when a search would read about 3.5 MB at 10,000 picks; only `search()` and the website's search branch would change. An Atlas Search index updates a moment after each write, so where the searched fields live is decided then;
   - the paywall is enforced on the server, so the page holds only what the visitor may see;
+  - the API (16 Nov, section 22): every open pick as JSON, free and without a key for now, so it bypasses the paywall while payments are in Stripe's test mode;
   - subscribers page through the list, 10 picks a page (server-side pages: infinite scrolling would need JavaScript);
   - picks someone may already be on go below the rest (17 Oct), because every pick is checked for claims again each day (section 10). Since M6, only when the unclaimed work is under 5 operations or endpoints; otherwise the card says "Partly claimed" with the work left;
   - each card's "What needs doing" names the biggest gap (17 Oct; it was the first one, so statewave showed "2/19 endpoints have no description" instead of "19/19 endpoints have no response example");
@@ -834,3 +837,36 @@ Measured on 6 Nov on 87 spec picks, 12,315 operations.
 The public skill gets the same rules (6e). The comparison rounds keep the numbers measured at the time.
 
 **Not in M6:** more sources, the other answer to the dry pool (code search added 10 Nov, section 20); a way for subscribers to restore access (section 20). The language filter once listed here is covered by the search (8 Nov): "go" or "python" finds the picks in that language.
+
+## 22. M7: a contribution skill and an open API (16 Nov)
+
+**Where it came from.** In November one of DocScout's picks led to a docs issue that the maintainer approved the same day. What convinced them was evidence: past issues where users lost time, or maintainers spent time answering, because the API reference didn't say something. Each was checked against the reference as it was when the issue was filed, and the writer caught four claims that went further than the evidence. The pick was later dropped, because the project only works by breaking another platform's terms (an unofficial client of a consumer app), and neither DocScout nor the agent that recommended it had raised that. The idea that followed: let anyone's AI agent go through DocScout's picks, suggest the best fit, and help draft an issue backed by checked evidence.
+
+**A skill first, an MCP server only if people ask** (decided 16 Nov):
+- most of the value is the method (what counts as evidence, how to check it, how to write the issue), and that's what a skill holds; an MCP server could carry it only as a prompt, which clients show unevenly;
+- the evidence step needs an agent with GitHub and shell access, which is where skills work;
+- the data needs a server either way, so a JSON endpoint in the website serves the skill now, and an MCP server later would be about two tools over it.
+
+**The API** ([hosted/web.py](../docscout/hosted/web.py)):
+- `GET /api/picks`: open picks, best first, 50 a page (`limit` up to 100), each with a summary and a link to the whole pick, with the website's choices: `q` (the website's search), `size`, `help=1` and `sort=latest`. On every filter, search and order tried in the tests, it gives the same picks as a subscriber's page;
+- `GET /api/picks/{owner}/{repo}`: one pick with every field the website shows; `GET /api` describes them;
+- free, read-only and without a key for now (decided 16 Nov). That bypasses the website's paywall, which costs nothing while payments are in Stripe's test mode, since anyone can unlock every pick with the test card anyway. Before real payments, the API needs a key or goes back to the free 3. The website is unchanged;
+- it reads the list from Atlas once per published version and serves every request from that copy, so heavy use can't drain Atlas's weekly transfer; a choice it doesn't offer gets a 400 that names the ones it does.
+
+**The skill** ([skills/propose-api-docs-contribution/SKILL.md](../skills/propose-api-docs-contribution/SKILL.md)), in four steps, each ending with the writer deciding:
+1. shortlist picks through the API, with docs published as pages by default;
+2. rule out projects that only work by breaking another platform's terms, that someone is already on (including a maintainer-approved plan, which DocScout doesn't count yet), or whose requirements the writer can't meet; check the gap is still there; recommend one;
+3. gather evidence: search the repo's issues for what the gap names; an issue counts only if a fact that belongs in the reference answers it, the feature worked as designed, the reference lacked the fact then and still does, and there was a visible cost. Plus the rules the writer's corrections taught: don't claim the docs caused an issue unless the thread says so, read who wrote each message, check the whole published reference before saying something is missing, and name only the gap the evidence supports;
+4. draft the issue only when asked: the cost first, what's missing named concretely, few rounded numbers, a small first pull request, and a link behind every claim, with anything unconfirmed marked. The agent never posts; the writer does.
+
+**Risks:**
+
+| Risk | What limits it |
+|---|---|
+| Many agents draft issues for the same top picks, and maintainers stop welcoming them | The skill checks for anyone already on a pick and moves on; ⏳ DocScout should count a maintainer-approved offer as a claim |
+| Agents repeat DocScout's misreads | The skill lists them and says to check: a CLA flagged where the text says there's none, an AI policy matched from any line that mentions AI, a test fixture's spec measured as the project's API, authentication counted per endpoint when it's stated once for all. ⏳ Fix them in DocScout |
+| A pick breaks another platform's terms | The skill rules such projects out; ⏳ DocScout's own review could flag them too |
+| Heavy use of the open API | One read from Atlas per published version; pages of at most 100 |
+
+**⏳ To do:** deploy; try the skill end to end on a real pick; the fixes above; an MCP server if people ask; a key before real payments.
+

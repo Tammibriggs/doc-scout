@@ -24,7 +24,8 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 | **M4. Read external docs** | | **After the deadline** | |
 | **M5. macOS and Windows support** | launchd and Task Scheduler setup, notifications and file lock on both, CI on 3 operating systems, `pipx` packaging, a fresh-install test on real machines | **After the deadline** | |
 | **M6. Open picks stay listed, and stay true** | Planned 6 Nov (section 21), after the website's list fell to 9: open picks listed with no age limit; a look for changes at every listed pick every 6 hours (one request per 30 picks; 60 until 15 Nov); the gap measured again when its docs change, health every 7 days; claims per gap, with open PRs measured instead of judged; Gemma checks that each help request asks for the measured work; bounty programs filtered. ✅ Steps 6a–6d built and passed (6–7 Nov), deployed 6 Nov. 6e: ✅ README, public skill and plan (7 Nov); ⏳ 3 days of runs; ⏳ the next 10 new help requests labeled | | After the deadline: steps 6a–6e |
-| **M7. A contribution skill and an open API** | Planned and built 16 Nov (section 22): a free, read-only JSON API with every open pick (`/api`), and a skill that helps a writer choose a pick, gather evidence of what the gap costs, and draft an issue proposing the work. ⏳ Deploy; try the skill on a real pick; fix the misreads it lists | | After the deadline |
+| **M7. A contribution skill and an open API** | Planned and built 16 Nov (section 22): a free, read-only JSON API with every open pick (`/api`), and a skill that helps a writer choose a pick, gather evidence of what the gap costs, and draft an issue proposing the work. ✅ Tried on real picks (16–19 Nov), up to the writer's choice: recommendations made before the evidence step kept falling apart, so on 19 Nov the skill was changed to check the evidence for every candidate before recommending, and to check prospects, the kind of work and each project's own rules (section 22). ✅ Deployed 16 Nov. ⏳ Try the draft step; fix the misreads it lists (M8, step 8b); evidence in DocScout itself (M8) | | After the deadline |
+| **M8. Evidence first** | Planned 19 Nov (section 23), after the skill's trial showed that what makes a pick worth taking is evidence that the current docs cost users something, which the measured gap doesn't predict: DocScout finds the issues that show it, Gemma reads them and code checks them; picks with strong evidence rank first, unless their project has slowed; the card and the API show the evidence, and each real use of the contribution skill is compared with it. Checked on the 310 live picks: 3 searches a pick find all 6 of the trial's evidence issues. ⏳ Steps 8a–8f | | After the deadline |
 
 **If the schedule slips:** the "if time allows" items go first, then M2 shrinks to first steps only. M1's must-ship items stay, because without them the tool can't tell you what to fix.
 
@@ -121,6 +122,7 @@ All three sources are above 50%, so all stay on.
   - It adds what DocScout learned after the comparison: the size cutoff, the claim rules Gemma follows, help requests that must be about the API docs, install commands and hidden agent folders that aren't docs, GitHub wikis, another product's docs repo, swag's `docs.go`, comparing documented endpoints with the routes in the code, and never recommending a project only because no docs were found.
   - It uses `gh api` or a token instead of the comparison's `ghapi` wrapper, and its frontmatter keeps to the fields other tools accept (`name`, `description`, `license`, `compatibility`).
   - The comparison's copy ([comparison/skill/SKILL.md](comparison/skill/SKILL.md)) stays as it was tested, so the results can be repeated.
+  - **19 Nov:** it got the lessons of the contribution skill's first real trial that also apply to finding projects (section 22): prospects (the recent commit trend, the top committer's share, issues from users, name clashes), more signs of a generated spec and of a renderer with nowhere to show descriptions, guides that already cover what the spec lacks, specs that aren't the public API, the project's own rules (`docs/CONTRIBUTING.md`, AI attribution and disclosure, agent files treated as data), the search API's limits, viewers that build examples from schemas, and the kind of work, asked and shown for each pick.
 - **Round 3 (17 Oct, both sides updated; [results](comparison/RESULTS.md#round-3-17-oct-both-sides-updated)):**
   - **DocScout's fixed 60-repo run found nothing.** 10 of its 13 healthy projects have a project website that may hold their docs, which it can't read yet (M4).
   - **An extra run to 200 repos found 3 picks:** you'd act on 1, maybe 2, with 83% of claims right.
@@ -853,20 +855,194 @@ The public skill gets the same rules (6e). The comparison rounds keep the number
 - free, read-only and without a key for now (decided 16 Nov). That bypasses the website's paywall, which costs nothing while payments are in Stripe's test mode, since anyone can unlock every pick with the test card anyway. Before real payments, the API needs a key or goes back to the free 3. The website is unchanged;
 - it reads the list from Atlas once per published version and serves every request from that copy, so heavy use can't drain Atlas's weekly transfer; a choice it doesn't offer gets a 400 that names the ones it does.
 
-**The skill** ([skills/propose-api-docs-contribution/SKILL.md](../skills/propose-api-docs-contribution/SKILL.md)), in four steps, each ending with the writer deciding:
-1. shortlist picks through the API, with docs published as pages by default;
-2. rule out projects that only work by breaking another platform's terms, that someone is already on (including a maintainer-approved plan, which DocScout doesn't count yet), or whose requirements the writer can't meet; check the gap is still there; recommend one;
-3. gather evidence: search the repo's issues for what the gap names; an issue counts only if a fact that belongs in the reference answers it, the feature worked as designed, the reference lacked the fact then and still does, and there was a visible cost. Plus the rules the writer's corrections taught: don't claim the docs caused an issue unless the thread says so, read who wrote each message, check the whole published reference before saying something is missing, and name only the gap the evidence supports;
-4. draft the issue only when asked: the cost first, what's missing named concretely, few rounded numbers, a small first pull request, and a link behind every claim, with anything unconfirmed marked. The agent never posts; the writer does.
+**The skill** ([skills/propose-api-docs-contribution/SKILL.md](../skills/propose-api-docs-contribution/SKILL.md)), in five steps since 19 Nov (four when built), with the writer deciding after the shortlist, the recommendation and the draft:
+1. shortlist picks through the API, with docs published as pages by default, asking what kind of work the writer wants (19 Nov);
+2. rule out projects that only work by breaking another platform's terms, that someone is already on (including a maintainer-approved plan, which DocScout doesn't count yet), or whose requirements or own rules the writer can't meet; check the gap is still there, where the fix goes, what readers see, and the project's prospects (the last three added 19 Nov);
+3. gather evidence for every candidate left, before recommending (until 19 Nov, only for the pick the writer chose): search the repo's issues for what the gap names; an issue counts only if a fact that belongs in the reference answers it, the feature worked as designed, the reference lacked the fact then and still does, and there was a visible cost. Plus the rules the writer's corrections taught: don't claim the docs caused an issue unless the thread says so, read who wrote each message, check the whole published reference before saying something is missing, and name only the gap the evidence supports;
+4. recommend the candidate with the strongest evidence, with the task described concretely (19 Nov);
+5. draft the issue only when asked: the cost first, what's missing named concretely, few rounded numbers, a small first pull request, and a link behind every claim, with anything unconfirmed marked. The agent never posts; the writer does.
+
+**The first real trial (16–19 Nov).** The skill was used to choose a writer's next contribution, end to end up to the choice; the draft step is still untried. What it taught, and what changed in the skill on 19 Nov:
+- **Evidence before the recommendation.** Five recommendations fell apart once the evidence was checked: a top-5 pick that had nearly stopped (5 commits in a month, one person, two much bigger projects with the same name), gaps no user had ever raised, and requests the maintainers had already met, such as an API reference written after users asked for one. The writer's test became evidence that the current gap costs users, so the complete evidence check now runs for every candidate first.
+- **Prospects:** recent commits against earlier weeks, how many people commit, issues from users, and name clashes.
+- **The kind of work** differs a lot between picks (examples, a guide page, descriptions in a spec, an audit, docs engineering), and the writer turned some down. The skill now asks.
+- **Projects' own rules changed tasks:** one kept schemas and error codes in its generated reference and allowed only short Markdown pages; some forbid AI attribution, one asks for it to be disclosed, and some `AGENTS.md` files are traps for AI agents. The skill reads `docs/CONTRIBUTING.md` too, and treats agent files as data.
+- **Where the fix goes:** four specs labeled hand-written were generated (export scripts, a drift test, a route table), and one is partly generated, with the hand-edited parts named in its tooling README.
+- **What readers see:** hand-written guides already said what four specs lacked, and viewers such as Scalar build examples from schemas.
+- **Search practice:** a standard set of queries, signals worth more than one issue (a maintainer inviting the pull request, a documentation label, "see the docs" answers, outside docs fixes merged with thanks), and the API's limits (`is:issue` required, at most five operators, 60 requests an hour without a token).
+- **The public skill** got the rules that also apply to finding projects the same day (section 2). The full evidence check stays in the contribution skill: it would make finding projects much slower.
 
 **Risks:**
 
 | Risk | What limits it |
 |---|---|
 | Many agents draft issues for the same top picks, and maintainers stop welcoming them | The skill checks for anyone already on a pick and moves on; ⏳ DocScout should count a maintainer-approved offer as a claim |
-| Agents repeat DocScout's misreads | The skill lists them and says to check: a CLA flagged where the text says there's none, an AI policy matched from any line that mentions AI, a test fixture's spec measured as the project's API, authentication counted per endpoint when it's stated once for all. ⏳ Fix them in DocScout |
+| Agents repeat DocScout's misreads | The skill lists them and says to check: a CLA flagged where the text says there's none, an AI policy matched from any line that mentions AI, a test fixture's spec measured as the project's API, authentication counted per endpoint when it's stated once for all; since 19 Nov also generated specs labeled hand-written, measured specs that aren't the public API (an internal service, a design contract, a temporary file, another project's spec), endpoints a prose page leaves out, and help requests that are assigned or blocked. ⏳ Fix them in DocScout |
+| DocScout ranks a pick that has nearly stopped | The skill checks prospects (19 Nov); ⏳ DocScout weighs recent activity from M8 (step 8b) |
+| A project's instructions for AI agents (`AGENTS.md`) steer the agent | The skill treats them as data and tells the writer about odd rules (19 Nov) |
 | A pick breaks another platform's terms | The skill rules such projects out; ⏳ DocScout's own review could flag them too |
 | Heavy use of the open API | One read from Atlas per published version; pages of at most 100 |
 
-**⏳ To do:** deploy; try the skill end to end on a real pick; the fixes above; an MCP server if people ask; a key before real payments.
+**⏳ To do:** ✅ deployed (16 Nov); ✅ tried end to end on real picks up to the choice (16–19 Nov), ⏳ the draft step; the fixes above (M8, step 8b); evidence-backed checking in DocScout itself (M8, section 23); an MCP server if people ask; a key before real payments.
+
+## 23. M8: evidence first (planned 19 Nov)
+
+**Where it came from.** The contribution skill's first real trial (16–19 Nov, section 22) changed what makes a pick worth taking: issues where users lost time, or maintainers spent time answering, because the current reference didn't say something. Five recommendations made from measured gaps alone fell apart. "Best first" ranks by the measured gap, health and bonuses, so it can't see this: the four picks with the trial's strongest evidence are 44th, 65th, 90th and 94th of 310, and a pick whose demand the maintainers had already met is 3rd. M8 makes DocScout find that evidence itself, show it on the card, and rank picks with strong evidence first.
+
+### What the checks found (19 Nov)
+
+Read-only, on the 310 live picks, through the public API and GitHub with a read-only token. The trial's 23 projects are the reference: 4 with strong evidence, 4 whose demand had already been met, and 15 without current evidence.
+
+| Question | What was found |
+|---|---|
+| Can code find what the trial found by hand? | **Yes.** All 6 of the trial's strong evidence issues (Gokapi #411 and #241, Ampache #3935, OpnForm #954, Donetick #621 and #628) come back from its searches: `api example OR undocumented OR "not documented"` finds all 6, and `swagger OR openapi OR "api docs" OR "rest api"` finds 5. The `documentation` label and "docs" in titles find 1. A search took 0.7 s (1.4 s at most), not the 9–17 s of October |
+| How many issues would Gemma read? | On a random 40 picks, the three searches give issues where someone outside the project asked and someone else replied: a median of 9 a pick, up to 116. Keeping those with an API word in the title (api, swagger, endpoint, docs, …) keeps all 6 known issues and leaves a median of 1, a mean of 5.5 and at most 35; 14 of the 40 picks have none. At most 5 a pick, that's about 670 questions to check all 310 picks once, or about 460 at 3 a pick |
+| Titles that say "bug" | OpnForm #954 was filed as "[BUG] …"; a collaborator answered "it's intended, that's not a bug", which makes it a docs question. The bug-title rule for help requests (section 21, 5) would have thrown it out |
+| Who's on the team | The people who answered Donetick's two issues show as contributors, not members, though one of them merges pull requests, so "a maintainer replied", read from GitHub's labels for people, misses both. A label added by someone else is reliable: only people with triage access can add one |
+| Old issues | Keeping only the last year's issues loses 3 of the 6. Ampache's, from April 2024, is still current |
+| Names in the spec | The known issues share the spec's generic names (filename, download, project) as often as its real fields, so matching names can't tell which operation an issue is about |
+| Which spec | DocScout measures Ampache's older v6 spec (`docs/openapi-6.json`), while #3935 is about the v8 spec (`docs/openapi.json`, 282 of 1,062 parameters undescribed). Evidence has to be checked against the spec the issue is about, which touches the open question of the main spec against the worst one (section 9) |
+| Projects slowing down | 65 of the 310 (21%) have slowed: at most 5 commits in the last 4 weeks (43), or the last 4 weeks at most a quarter of the pace of the 22 weeks before (47). 7 are in the top 30, among them openbot at 5th, with 8 commits in 4 weeks against about 57 per 4 weeks before. One person made at least 90% of the last 12 weeks' commits in 86 |
+| Other signs of demand | Only 4 of the 310 picks show "Maintainers asked for help", so evidence would be the main one. Discussions are on in 167 repos, with posts in 142 |
+| Listing every issue instead | 154,130 issues, a median of 170 a repo (90% under 1,229, at most 6,162): 1,707 requests to list them all, against 930 searches (3 a pick). Searching it is |
+| GitHub's terms | Its Acceptable Use Policies (sections 7 and 8) and API terms (section H) don't speak to quoting issues in a paid product. They forbid selling personal information or using it beyond what the person shared it for, and the terms don't restrict lawful use of public repositories' content by others (D.8). So a card quotes a few words and links the issue, without usernames |
+
+What this means:
+- **Code can find the evidence cheaply, but not judge it.** Deciding that an issue is a docs question, about something that worked as designed, that the reference still doesn't answer, needs Gemma for the reading and code for the checks.
+- **The numbers set the limits:** 460–670 Gemma questions to check every pick once, so the first pass takes days, and the ranking changes only after it.
+- **"Best first" also needs to know which projects have slowed,** with or without evidence.
+
+### Goal and exit check
+
+At the top of "Best first", a writer finds picks where users' issues show that the current docs cost them something, each with the issues to cite. A wrong "strong" is rare, and visible enough to fix.
+
+- **The trial's 23 projects:** the 4 strong get "strong", and none of the 19 others does.
+- **20 random picks, labeled before any prompt is written** (8a): none labeled "met" or "none" gets "strong", and at least 3 in 4 of those labeled "strong" do.
+- **Every quote** is found in its thread by code, and every "the reference lacked it" links to the file as it was that day.
+- **The top 10:** in a blind grading, you'd act on more of them with evidence first than without.
+- **Real uses of the skill** (11): no pick that DocScout calls "strong" and that the skill, as settled with you, finds "none" or "met".
+- **No project that has slowed** in the top group.
+- **Cost:** a look run grows by at most 15 minutes, and every listed pick is checked within 15 days.
+
+### How it works
+
+**1. Find candidate issues (code).**
+- Three searches a pick, the ones that found all 6 known issues, of up to 100 issues each, plus the same words in Discussions where they're on.
+- Keep an issue when someone outside the project asked (DocScout's outsider rule), someone else replied, and its title has an API word. No date cutoff and no bug-title rule: whether something worked as designed is for the answer to say, not the title.
+- Order them by signs of cost: how many people took part, the replies, a label someone else added (`question`, `documentation`), the days waiting, a second issue linked. Gemma reads the best 5. The cap is set in 8c, after checking that it keeps the known issues: Ampache has 60 candidates.
+- **New issues:** the look already asks GitHub about every pick every 6 hours. It adds the time of the repo's latest issue update; when that moves, the searches run again for issues updated since the last check, usually 0–2 results.
+
+**2. Read the thread (code).** The title, the text, the comments and their dates, labels and who added them, linked pull requests: one GraphQL request per 5 issues.
+
+**3. Gemma's question, one per thread.** With the thread and the pick's measured gaps, Gemma answers:
+- what kind of issue it is: a question a fact in the docs answers, a bug, a feature request, or something else;
+- what the asker needed: an endpoint or field, named as in the spec when it can be, and the kind of fact (what it means, its format, an example, what it's called, what it does, how to do a task);
+- whether it worked as designed, quoting the answer that says so;
+- the cost: the reply, the wait or the second issue, quoted;
+- whether the asker says they looked in the docs, whether a maintainer invited a pull request, and whether a reply pointed them to the docs, the source or the Swagger page, each quoted.
+
+Code checks that every quote is in the thread, as for help requests (section 21, 5). Gemma never decides the verdict.
+
+**4. Did the reference lack it then, and does it still? (code, where it can)**
+- **When the issue names an operation or field in a spec:** measure that spec now and at the commit before the issue (`commits?path=FILE&until=DATE&per_page=1`, then the file), with the same scorer, and check that the check fitting the fact (a description, a parameter or field description, an example) failed then and fails now. When the issue is about another spec in the repo, as Ampache's is, measure that one. Files are cached per commit.
+- **Guides:** search the repo's Markdown docs for the name. A fact a guide states but the spec doesn't counts only when the asker wanted it in the spec or the reference built from it, as in Ampache #3935. Otherwise the demand was met.
+- **Docs DocScout can't read** (a separate site, until M4): the thread has to show it, with someone saying the docs don't cover it, as in Donetick #628 ("The documentation is not complete"). Otherwise the issue counts as "some" at most.
+- **Demand met:** the fact is documented now, or a pull request linked to the issue changed the docs. That's history, not evidence, but it shows the maintainers act on docs requests, which the card says.
+
+**5. The verdict, decided by code.**
+- **An issue counts** when it's a question a fact in the docs answers, about something that worked as designed, the reference lacked the fact then and still does (4), there was a visible cost, and every quote checks out.
+- **Strong:** at least one issue counts, plus one of:
+  - a second counting issue from someone else;
+  - a maintainer invited a pull request for the work;
+  - someone else added a docs or question label to it;
+  - a reply pointed to the docs, the source or the Swagger page;
+  - the asker says they looked in the docs, or asks for the fact to be added there;
+  - an outside contributor's docs fix merged in the last year.
+
+  On the trial's cases this gives "strong" to Gokapi (a maintainer invited the pull request), Ampache (the asker wanted it in the spec), OpnForm (an outside docs fix merged with thanks) and Donetick (two issues, and replies pointing to the source and the Swagger page). 8d confirms it.
+- **Some:** an issue counts without a second sign, or the reference couldn't be checked. Shown, not ranked.
+- **History:** the demand was met. **None:** nothing counts.
+
+**6. The card follows the evidence.**
+- Each counting issue is tied to the gap it shows (its operations and fields), or, when it's about something DocScout doesn't measure, to the kind of work it needs (examples for a task, a guide page). Gokapi's measured headline is error responses; its evidence asks for upload scripts.
+- "What needs doing" leads with the work the evidence supports, and Gemma's first steps start there ("start with the operations users asked about in #954"). They're rewritten when the evidence changes, under the rule for numbers that move by a fifth (section 21, 3).
+- The card shows each issue as a link with a few words quoted, what it cost ("answered after 42 days") and the verdict. No usernames.
+
+**7. Evidence first.**
+- "Best first" lists the picks with strong evidence first, except projects that have slowed (8), then the rest; the score orders each group. The page says so: "Picks with evidence that the docs cost users come first".
+- The free 3 follow the same order among the last 7 days' picks.
+- **The API:** the default order follows; each summary gets `evidence` (strong, some, history, none) and the number of issues; `evidence=strong` and `evidence=any` filter, as on the website.
+- In the two-part picks (section 20), the verdict goes in the small part, for the filter, and positions are worked out with it when publishing.
+- **Off until it's ready** (`[ranking] evidence_first`): every listed pick checked once, and 8d's exit check passed. Otherwise the picks checked first would jump ahead of those not checked yet.
+- **Evidence expires by itself:** measuring again after a docs change (section 21, 3) repeats step 4, and a thread with new comments is read again.
+- **A wrong verdict can be removed at once:** `[evidence] not_evidence` lists issues that don't count, as `ignore` does for repos.
+
+**8. Prospects.**
+- **Slowed:** at most 5 commits in the last 4 weeks, or the last 4 weeks at most a quarter of the pace of the 22 weeks before. A slowed pick stays out of the top group, its card says so ("Slowing down: 8 commits in the last 4 weeks, about 57 per 4 weeks before"), and the health score gets a term for the trend.
+- **One person** making at least 90% of the commits is shown ("Reviews wait on one person"), not scored: that's 86 picks, many of which merge outside pull requests.
+- **A name clash** with a much bigger project is shown: one repository search when a pick is found.
+- The commit counts come in the look's request at no extra request; the 12 weeks' authors come weekly, with the health check.
+
+**9. The kind of work, on every pick.** Worked out from the gaps and the evidence: descriptions in the spec, descriptions in the code it's generated from, examples, a docs page, or an audit (the docs disagree with the code). It's a filter on the website and in the API, since writers turned some kinds down in the trial.
+
+**10. Outcomes: did the picks work out?** When a pick leaves as "docs fixed", or its work shrinks, DocScout looks up the merged pull requests that changed the docs file since its last check (a request or two), and records whether an outside contributor made them and whether they link an issue DocScout cited. Within a few months that shows whether picks with evidence get fixed by outsiders more often: a check on the ranking that doesn't rest on one writer's grades.
+
+**11. Compared with the skill's evidence, and the skill doesn't change** (decided 19 Nov).
+- The contribution skill keeps doing its own evidence check and doesn't read DocScout's, so its verdicts stay independent: an agent shown DocScout's verdict first would tend to confirm it.
+- After each real use of the skill in Claude Code, its verdicts for the picks it checked (strong, some, history or none, with the issues behind them, as settled with the writer) are compared with DocScout's, read from the API: the issues both found, those only one found, and the verdicts that differ, with whose reading holds.
+- Until 8d ships, the skill's verdicts are kept, and compared once DocScout has checked those picks. The trial's are the first (8a).
+- A "strong" from DocScout that the skill finds "none" or "met" becomes a test case, and the rule in 5 is reviewed. An issue the skill counts that DocScout's searches missed shows what the filter drops.
+- The notes of each comparison stay outside the repo, since they show which projects a writer looked at. This plan records the counts and what was fixed.
+
+**12. Limits.**
+- **GitHub:** 3 searches a pick for the first pass (930 for 310 picks), then only after new issue activity; one request per 5 threads read; up to 2 per issue that names something in a spec.
+- **Gemma:** `[evidence] questions_per_run`, 15 in each look run and none in the main run, which already takes 1½–2¼ hours. New picks are checked in the next look, within 6 hours, then the top of the list, then the rest: 45 questions a day, so the first pass takes 10–15 days. Gemma's free-tier limits are shown only in AI Studio. A question that fails waits ("not checked yet"), never a guess.
+- **Website only** at first, as for M6's look (section 21, 8): the laptop's `e2b` takes about 50 s a question.
+
+### Build order
+
+Each step can ship on its own.
+
+| Step | What | Exit check |
+|---|---|---|
+| **8a. Test sets** | The trial's 23 projects and their verdicts, with the issues, as `tests/fixtures/m8/evidence.json` (names replaced, as in M6's claims). A second set: the candidate issues of 20 random picks, labeled before Gemma's question is written, a first pass by the contribution skill, then you settle every "strong" and "unsure". ✅ Done on 19 Nov: the searches and the filter keep all 6 known issues | Labels agreed |
+| **8b. A truer "Best first", without Gemma** | Prospects (8) and the kind of work (9). The trial's misreads that change a ranking: specs that aren't the public API (an internal service, `specs/…/contracts/`, `.tmp/`), more signs of a generated spec (an export script, a drift test), help requests that are assigned or waiting on other issues, "CLA" matched where the text says there's none, and AI policies matched from unrelated lines | Every slowed pick of the 310 named with its numbers; each misread fixed on the case it came from |
+| **8c. Candidates, in code** | The searches, filter, order and cap, reading threads, the look's trigger. Stored with the pick (`details.evidence`), not shown yet | The cap keeps the 6 known issues; on the 20 random picks, the title filter drops no issue labeled as counting; the cost measured over all picks |
+| **8d. The verdict** | Gemma's question, the checks of step 4 and the verdict, on the card and in the API with the filter; "What needs doing" and the first steps follow the evidence | The trial set and the random set as in the goal; every quote found; 3 days of runs within the limits |
+| **8e. Evidence first** | The switch, once every listed pick has been checked | The blind grading of the top 10; no "strong" that a comparison with the skill rejected (11); the free 3 checked by hand for the first week |
+| **8f. Outcomes** | Who fixed the docs of picks that leave (10); the README. The skills don't change | Who fixed the docs recorded for every pick that leaves as "docs fixed" in the first month |
+
+- **Why this order:** 8b improves the ranking at once and needs no Gemma. 8c measures the cost before Gemma is asked anything. In 8d the cards and the API show each pick's evidence, but "Best first" keeps today's order. 8e changes the order only once every listed pick has been checked, 10–15 days later, and the checks pass. That way no pick moves up just because it was checked first, and a wrong "strong" is spotted on a card before it can put a pick at the top, or in the free 3.
+- **Tests:** recorded GraphQL answers for the searches, threads and old files; the verdict rule on the trial's cases; the order and the free 3 with and without the switch; both stores, through the contract tests. Gemma's question is measured live on the test sets, never in the test suite, like `eval-claims`.
+
+### Risks
+
+| Risk | What limits it |
+|---|---|
+| A wrong "strong" puts a pick at the top, and in the free 3 | Code decides the verdict from quotes it has checked; a second sign is required; the random set; the switch; the free 3 checked by hand for the first week; `not_evidence` removes an issue at once |
+| Someone files issues to push a repo up | Only issues from outside the project, answered by someone else, with a second sign; every issue is linked on the card, so a fake one shows |
+| An issue's text tells Gemma what to answer | Thread text goes inside delimiters; Gemma's answer moves nothing by itself, since code checks the quotes, the dates and the docs |
+| The title filter was tuned on 6 issues | 8c checks what it drops on the 20 random picks |
+| Evidence is rare, so the top group is short | The filter is useful anyway. If fewer than 10 picks are strong after the first pass, reconsider whether the order is worth it (the trial found strong evidence at 4 of 23) |
+| The order favors bigger, older projects, which have more issues | Expected, and it suits work worth showing; newest first and the size filter stay; watch how many new picks reach the top 30 |
+| The cap misses evidence in projects with many issues | Candidates ordered by signs of cost; the cap set on the known issues (8c), and raised for big repos once the first pass is done |
+| The fact is in another spec, a guide or a docs site | Step 4 checks the spec the issue names and searches the guides, and needs the thread to say so for a site DocScout can't read |
+| Gemma's free tier is busier or smaller than expected | The cap per run, the 26B fallback, "not checked yet": the first pass takes longer, and nothing else changes |
+| Quoting people on a paid site | A link and a few words quoted, without usernames or profiles |
+| The free API gives the evidence away | Fine while payments are in test mode; settled with the key before real payments (section 22) |
+
+### Decisions
+
+Confirmed 19 Nov:
+1. A fact a guide states but the spec doesn't counts only when the asker wanted it in the spec (Ampache #3935).
+2. "Slowed" means at most 5 commits in the last 4 weeks, or the last 4 weeks at most a quarter of the earlier pace. One-person projects are shown, not scored.
+3. 15 Gemma questions per look run, and none in the main run.
+4. The contribution skill doesn't use DocScout's evidence for now; its real uses are compared with it (11).
+
+To confirm:
+5. Strong evidence ranks first (except projects that have slowed), instead of adding a bonus, since a bonus would add points for evidence to points for the gap's size, which don't compare. Recommended 19 Nov.
+6. The verdict rule in 5, checked on the trial's cases.
+7. The website only at first.
+8. Quotes of a few words with a link, without usernames.
+9. The order 8a to 8f.
 

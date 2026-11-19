@@ -22,8 +22,9 @@ Use it on the [website](https://docscout-web.onrender.com/), run it yourself [on
   - the repo is deleted.
 
   A renamed repo keeps its pick under the new name.
-- **Each card** says when the pick was found and last checked, what needs doing, and whether anyone is already on part of it ("Partly claimed", with the work that's left).
-- **Free:** the best 3 found this week. **Subscribers ($2 a month):** every open pick, best first or newest first, with filters for the size of the job and for projects whose maintainers asked for help.
+- **Each card** says when the pick was found and last checked, what needs doing, the kind of work (descriptions or examples in the spec, the code a generated spec comes from, or a Markdown page of endpoint docs), and whether anyone is already on part of it ("Partly claimed", with the work that's left).
+- **Each card also says what could slow you down:** a project that's slowing down (at most 5 commits in the last 4 weeks, or a quarter of its earlier pace; such projects also rank lower), one person making nearly every commit, a much bigger project with the same name, and a help request that's assigned to someone or waits on other issues.
+- **Free:** the best 3 found this week. **Subscribers ($2 a month):** every open pick, best first or newest first, with filters for the size and kind of the job and for projects whose maintainers asked for help.
 - **Search** by what a project is about: "ai", "payments", "go". It looks through each pick's name, description, GitHub topics and language. A word for a kind of project also finds the words those projects use, so "ai" finds projects tagged `llm` or `rag`. Every word must match. Visitors see how many picks match and the free ones among them; subscribers see them all.
 
 Before you start on a pick, comment on the issue, or open one, so the next writer, and DocScout, can see you're on it.
@@ -32,7 +33,7 @@ Before you start on a pick, comment on the issue, or open one, so the next write
 
 Every open pick is also available as JSON, free and with no key, for now. [docscout-web.onrender.com/api](https://docscout-web.onrender.com/api) describes it.
 
-- `GET /api/picks`: open picks, best first, 50 a page, each with a summary and a link to the whole pick. It takes the website's choices: `q` to search, `size` (`small`, `medium` or `big`), `help=1` for picks whose maintainers asked for help, and `sort=latest`, plus `page` and `limit` (up to 100).
+- `GET /api/picks`: open picks, best first, 50 a page, each with a summary and a link to the whole pick. It takes the website's choices: `q` to search, `size` (`small`, `medium` or `big`), `work` for the kind of work (`descriptions`, `examples`, `annotations` or `page`), `help=1` for picks whose maintainers asked for help, and `sort=latest`, plus `page` and `limit` (up to 100).
 - `GET /api/picks/owner/repo`: one pick, with every field the website shows.
 
 The list changes when the job publishes, every 6 hours, and `updated` says when it last did.
@@ -160,11 +161,13 @@ Reports go to `~/Documents/DocScout/reports/` (set `[report] dir` to change it):
   - for an OpenAPI spec: the operations with no description, with parameters that have no description, with no request example (of those that take a request body), with no example of a successful response (of those that return something), with no success schema, or whose error responses don't describe their body; and the fields a reader sends or gets back that have no description. Examples count only where they show the call, on a request body or a successful response: one example on a shared error response doesn't make every operation documented;
   - for prose docs: the endpoints with no description, request or response example, status codes or auth.
 
-  Specs are found by name (`openapi.yaml`, `swagger.json`), by folder (`docs/openapi/…`), and as files named like `api.yaml`. A spec inside a client that openapi-generator wrote (a folder holding `.openapi-generator/`), or at the top of that client's package, describes an API the client calls, often another service's, so it's measured only when the repo has no other spec;
+  Specs are found by name (`openapi.yaml`, `swagger.json`), by folder (`docs/openapi/…`), and as files named like `api.yaml`. A spec inside a client that openapi-generator wrote (a folder holding `.openapi-generator/`), or at the top of that client's package, describes an API the client calls, often another service's, so it's measured only when the repo has no other spec. Specs that aren't the project's own API are skipped: files in hidden folders (`.tmp/`), a feature's design contract (`specs/<feature>/contracts/`), and another project's specs copied into a folder with a `SOURCES.md` or `UPSTREAM` note.
+
+  A spec counts as **generated**, so the fix goes in the code it's generated from, when it says so in its header, sits in a `generated/` or `build/` folder, has swag's `docs.go` beside it, is titled with a framework's default ("FastAPI"), or a script writes it: one named like `export_openapi.py` or `generate-openapi.ts` in or below the spec's folder, or one elsewhere (or a drift test) whose text names the spec;
 - **"Docs published":** where the docs can be read as pages without installing the project: a docs site built from the repo (MkDocs, Sphinx, Docusaurus, Mintlify…), a docs website, a separate docs repo, or Markdown API docs on GitHub. These projects rank higher (`[scoring] published_docs_bonus`), because you can see the gap in a browser and the fix is Markdown;
 - **the project's health:** stars, last push, and how many outside pull requests it merged recently and how fast;
-- **"Maintainers asked for help"** with links, when maintainers have an open issue asking for the work DocScout found. Gemma reads each request next to the gap and quotes the line its answer rests on, and code checks the quote is really in the issue. A request for other API-docs work is listed as related, and one that isn't about API docs isn't shown. Only a request for this work raises the score;
-- **"Before you start":** whether someone is already on the gap, a CLA, DCO sign-off, or an AI-contribution policy (quoted), and how easy it is to run locally. Claims are checked one gap at a time:
+- **"Maintainers asked for help"** with links, when maintainers have an open issue asking for the work DocScout found. Gemma reads each request next to the gap and quotes the line its answer rests on, and code checks the quote is really in the issue. A request for other API-docs work is listed as related, and one that isn't about API docs isn't shown. Only a request for this work raises the score, and only while it's open to take: one assigned to someone, or that says it's blocked by or waits on other issues, is listed under "Before you start" instead;
+- **"Before you start":** whether someone is already on the gap, a CLA, DCO sign-off, or an AI-contribution policy (quoted), and how easy it is to run locally. A sentence saying there's no CLA or sign-off ("There is no contributor license agreement to sign") isn't a requirement. An AI tool's name counts as a policy only in CONTRIBUTING or the PR template, next to policy words ("disclose", "not allowed") or to pull requests and a verb for using it; in the README only phrases such as "AI-generated" or "AI-assisted" count. Claims are checked one gap at a time:
   - **An open pull request that changes the measured docs file is measured:** the file in the PR against the version it started from. It claims only the operations it fixes, so a feature PR that edits the spec for its own changes claims nothing. On a generated spec, where the fix belongs in code annotations, Gemma judges the PR instead.
   - **Comments are Gemma's call,** on help requests that ask for this work. An offer counts for 30 days from the person's last comment; an older one is shown as an offer to ask about. Once the person opens a PR for the issue (one that names or links it), the PR is measured instead.
   - **A project goes below the rest** only when fewer than 5 operations or endpoints are left unclaimed. Otherwise it shows "Partly claimed", one line per claim, and the work left.
@@ -310,6 +313,8 @@ Give each row about a minute. Open the `url`, read the description and the top o
 
 Every repo, whatever its source, goes through the same code-only health gate: not archived or a fork, has a license, at least 20 stars, recent pushes, and real activity. When a maintainer has labeled a docs issue "help wanted" or "good first issue", the activity part is looser (`[health.help_requested]`): the explicit ask stands in for a history of merged outside PRs. If Gemma then finds the issue doesn't ask for the work DocScout found, the project must pass the normal thresholds.
 
+A project that's slowing down keeps its place in the pool but ranks lower: when it made at most `slowed_commits_4w` (5) commits in the last 4 weeks, or the last 4 weeks at most `slowed_pace_share` (a quarter) of its pace in the 22 weeks before, its health score is multiplied by `slowed_health_factor` (0.5). The counts come in the request the health check already makes. All three settings are in `[health]`.
+
 ## API types
 
 Everything specific to one kind of API lives in its own module under [docscout/analyze/apitypes/](docscout/analyze/apitypes/). Only `rest` exists today:
@@ -348,7 +353,7 @@ The `docscout` package is grouped by the stages a project goes through, in order
 | Folder | What's in it |
 |---|---|
 | [`settings/`](docscout/settings/) | Your profile (`init`, `set`), the config loader and the defaults |
-| [`find/`](docscout/find/) | Where candidates come from ([`sources/`](docscout/find/sources/)), the GitHub client, the health checks and the classifier |
+| [`find/`](docscout/find/) | Where candidates come from ([`sources/`](docscout/find/sources/)), the GitHub client, the health checks (including whether a project is slowing down), the classifier, and name clashes with bigger projects |
 | [`analyze/`](docscout/analyze/) | Measuring the docs gaps (specs, prose, docs published elsewhere), what an open pull request would fix, the claim and requirement checks, and the score. Each API type lives in [`apitypes/`](docscout/analyze/apitypes/) |
 | [`llm/`](docscout/llm/) | Gemma: the local (Ollama) and hosted clients, the review of each project, the help-request and claim questions, and the draft message to maintainers |
 | [`run/`](docscout/run/) | One run from start to report, daily runs and their schedule, the database, the lock and notifications; for the website, the look for changes every 6 hours and keeping open picks true |

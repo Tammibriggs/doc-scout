@@ -34,6 +34,20 @@ NOT_ASKED = ("bounty", "bug_report", "closed", "deleted")  # verdicts code gives
 # deviate from their OpenSpec") as docs work in every live run, and rewording the question didn't
 # hold (8 Nov). On the M6 test set this matches only issues labeled as code bugs.
 _BUG_TITLE = re.compile(r"^\s*(?:\[\s*(?:bug|fix)\s*\]|(?:bug|fix)(?:\(([^)]*)\))?!?\s*:)", re.IGNORECASE)
+# A request that waits on other issues isn't open for a writer to take (M8): "Blocked by #673".
+_WAITS_ON = re.compile(r"\b(?:blocked by|depends on|dependent on|waiting (?:on|for))\s+#(\d+)", re.IGNORECASE)
+
+
+def waits_on(text: str) -> list[str]:
+    """The issues a request says it waits on, by number."""
+    return sorted(set(_WAITS_ON.findall(text or "")), key=int)
+
+
+def held(issue: dict[str, Any]) -> bool:
+    """True if the request is assigned to someone or waits on other issues (M8). In the contribution
+    skill's trial, chatvector-ai #700 was listed as a help request while assigned to a collaborator
+    and waiting on #673, #680 and #691. It doesn't count, and the card says why."""
+    return bool(issue.get("assigned") or issue.get("waits_on"))
 
 
 def issue_text(body: Any) -> str:
@@ -57,6 +71,8 @@ def fetch_text(gh: GitHub, full_name: str, issue: dict[str, Any]) -> bool:
     issue["title"] = data.get("title") or issue.get("title", "")
     issue["text"] = issue_text(data.get("body"))
     issue["updated_at"] = data.get("updated_at")
+    issue["assigned"] = bool(data.get("assignees") or data.get("assignee"))
+    issue["waits_on"] = waits_on(issue["text"])
     return True
 
 
@@ -90,12 +106,21 @@ def quote_found(quote: str, issue: dict[str, Any]) -> bool:
 def counts(issue: dict[str, Any]) -> bool:
     """True if the issue counts as maintainers asking for this work. An issue Gemma hasn't been
     asked about yet counts, as before M6 (the setting is off, or a later run asks)."""
-    if is_bug_report(issue):  # whatever Gemma answered before the rule
+    if is_bug_report(issue) or held(issue):  # whatever Gemma answered before the rule
         return False
+    return _asks_for_this_work(issue)
+
+
+def _asks_for_this_work(issue: dict[str, Any]) -> bool:
     answer = issue.get("help")
     if answer is None:
         return True
     return answer.get("verdict") == "this_work" and bool(answer.get("verified"))
+
+
+def taken(issue: dict[str, Any]) -> bool:
+    """A request for this work that doesn't count only because it's assigned or waits on others."""
+    return held(issue) and not is_bug_report(issue) and issue.get("state") not in ("closed", "deleted") and _asks_for_this_work(issue)
 
 
 def related(issue: dict[str, Any]) -> bool:
@@ -138,6 +163,8 @@ def due(issue: dict[str, Any], label_denylist: list[str]) -> bool:
     """True if Gemma needs to be asked: never asked, or the text changed since."""
     if is_bounty(issue, label_denylist) or is_bug_report(issue) or issue.get("state") in ("closed", "deleted"):
         return False
+    if held(issue) and issue.get("help") is not None:  # asked once; not again while it's taken
+        return False
     answer = issue.get("help")
     return answer is None or answer.get("verdict") in NOT_ASKED or answer.get("signature") != signature(issue)
 
@@ -171,13 +198,18 @@ def effects(details: dict[str, Any], health_cfg: dict[str, Any]) -> tuple[list[d
     counted = [i for i in issues if counts(i)]
     if counted or not issues:
         return counted, None
+    taken_only = any(taken(i) for i in issues)
     # Docs that may live elsewhere are listed only when maintainers asked for help with them
     # (pipeline.analyze, since 13 Oct), so a request that doesn't count leaves them unlisted.
     if (details.get("gap") or {}).get("check_manually"):
+        if taken_only:
+            return [], "its docs may be elsewhere, and its help request is assigned to someone or waits on other issues"
         return [], "its docs may be elsewhere, and no help request asks for API docs work"
     stats = details.get("stats") or {}
     known = {k: stats[k] for k in PRStats.__dataclass_fields__ if k in stats}
     if known and gate_activity(PRStats(**known), health_cfg):
+        if taken_only:
+            return [], "it passed the activity check only because of a help request that's now assigned or waits on other issues"
         return [], "it passed the activity check only because of a help request that isn't about the API docs"
     return [], None
 

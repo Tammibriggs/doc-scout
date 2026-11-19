@@ -671,3 +671,66 @@ def test_the_api_reads_the_list_from_atlas_once_per_version(now):
     assert atlas.reads == 1
     atlas.publish(sample_picks(7), now)  # the job's next run
     assert c.get("/api/picks").json()["total"] == 7 and atlas.reads == 2
+
+
+# ---------------------------------------------------------------------- M8 step 8b: the kind of work and prospects
+
+
+def test_the_kind_of_work_comes_from_the_measured_gaps():
+    from docscout.analyze.gaps import Finding, Gap
+    from docscout.hosted.picks import work_kinds, work_label
+
+    def spec(*findings, generated=False):
+        return Gap(kind="spec", score=60, findings=[Finding(text, [f"op{i}" for i in range(2)], n - 2, key) for text, n, key in findings], generated=generated)
+
+    descriptions = ("40/50 fields have no description", 40, "fields")
+    examples = ("12/36 operations have no example of a successful response", 12, "response_example")
+    few_examples = ("3/3 operations that take a request body have no request example", 3, "request_example")
+    assert work_kinds(spec(descriptions, examples)) == ["descriptions", "examples"]
+    assert work_kinds(spec(descriptions, few_examples)) == ["descriptions"]  # 3 is under the size cutoff
+    assert work_kinds(spec(few_examples)) == ["examples"]  # the biggest, when none reaches the cutoff
+    assert work_kinds(spec(descriptions, examples, generated=True)) == ["annotations"]
+    assert work_kinds(Gap(kind="prose", score=50)) == ["page"] and work_kinds(Gap(kind="elsewhere", score=40)) == []
+    assert work_label(["descriptions", "examples"]) == "Descriptions and examples in the spec" and work_label([]) is None
+    legacy = Gap(kind="spec", score=60, findings=[Finding("9/9 operations have no request or response examples", ["a", "b"], 7)])
+    assert work_kinds(legacy) == ["examples"]  # findings stored before 6 Nov have no key: their text says which
+
+
+def test_subscribers_and_the_api_filter_by_the_kind_of_work():
+    picks = sample_picks(12)
+    for p in picks:
+        p["work_kinds"], p["work_kind"] = ["descriptions"], "Descriptions in the spec"
+    for p in picks[2:5]:
+        p["work_kinds"], p["work_kind"] = ["descriptions", "examples"], "Descriptions and examples in the spec"
+    picks[7]["work_kinds"], picks[7]["work_kind"] = ["annotations"], "Descriptions and examples in the code the spec is generated from"
+    site = subscriber(picks)
+    page = site.get("/?work=examples").text
+    assert names(page) == ["org/app3", "org/app4", "org/app5"] and "3 of 12 match" in page
+    assert 'href="/#picks" aria-label="Remove the filter: examples">Examples' in page and "Kind of work: descriptions and examples in the spec" in page
+    assert 'href="/?size=small&amp;work=examples#picks"' in page  # another filter keeps this one
+    assert names(site.get("/?work=annotations").text) == ["org/app8"] and len(names(site.get("/?work=nothing").text)) == 10
+    api = client(FakeAtlas(picks))
+    for query in ("work=examples", "work=annotations", "work=examples&size=medium"):
+        listed = api.get(f"/api/picks?{query}&limit=10").json()["picks"]
+        assert [p["full_name"] for p in listed] == names(site.get(f"/?{query}").text), query
+    assert api.get("/api/picks?limit=1").json()["picks"][0]["work_kinds"] == ["descriptions"]
+    wrong = api.get("/api/picks?work=audit")
+    assert wrong.status_code == 400 and "descriptions, examples, annotations, page" in wrong.json()["error"]
+
+
+def test_cards_say_when_a_project_has_slowed_one_person_commits_or_a_bigger_project_shares_its_name(tmp_path, now):
+    from docscout.hosted.picks import open_picks
+
+    store = Store(tmp_path / "docscout.db")
+    report(store, now, "org/openbot", score=76)
+    f = store.latest_finding("org/openbot")
+    slowed = "Slowing down: 8 commits in the last 4 weeks, about 57 every 4 weeks in the 22 weeks before"
+    d = {**f.details, "stats": {"slowed": slowed, "top_committer_share": 0.95, "commits_90d": 40},
+         "name_clash": {"checked": now.isoformat(), "repos": [{"full_name": "CopilotKit/OpenBot", "stars": 12500}]}}
+    store.set_review(f.finding_id, "accepted", f.score, d)
+    card = open_picks(store, now)[0]
+    assert card["slowed"] == slowed and card["one_person"] == "One person made 95% of the last 40 commits, so reviews may wait on them"
+    page = client(FakeAtlas([card])).get("/").text
+    assert '<li class="chip amber" title="' + slowed + '">Slowing down</li>' in page and slowed + "</li>" in page
+    assert '<a href="https://github.com/CopilotKit/OpenBot" target="_blank" rel="noopener">CopilotKit/OpenBot</a> (★ 12,500)' in page
+    store.close()

@@ -86,7 +86,7 @@ def _parts(picks: list[dict[str, Any]], version: str) -> tuple[list[dict[str, An
         contents.setdefault(key, content)
         small.append({
             "version": version, "content": key, "full_name": pick.get("full_name"), "position": i, "newest_position": newest[i],
-            "effort": pick.get("effort"), "asked_for_help": bool(pick.get("issues")),  # what the filters ask for
+            "effort": pick.get("effort"), "asked_for_help": bool(pick.get("issues")), "work_kinds": pick.get("work_kinds") or [],  # what the filters ask for
             **{k: pick[k] for k in PER_VERSION if k in pick},
         })  # fmt: skip
     return small, contents

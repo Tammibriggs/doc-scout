@@ -246,3 +246,18 @@ def graphql_handler_any(answers):
         return next(answers)
 
     return handler
+
+
+def test_the_commit_list_counts_the_last_4_and_26_weeks_in_the_same_request():
+    # M8: is the project slowing down? Two counts in the request the health check already makes.
+    commit = {"oid": "abc123", "author": {"email": "ana@example.com", "user": {"login": "ana"}}}
+    target = {"history": {"nodes": [commit]}, "weeks4": {"totalCount": 8}, "weeks26": {"totalCount": 319}}
+    answers = iter([httpx.Response(200, json={"data": {"repository": {"defaultBranchRef": {"target": target}}}})])
+    seen = []
+    gh, _ = client(graphql_handler(answers, seen))
+    commits = gh.list_commits("org/app", "2026-08-21T00:00:00Z")
+    assert len(commits) == 1 and (commits.weeks4, commits.weeks26) == (8, 319) and gh.calls["graphql"] == 1
+    assert set(seen[0]) == {"owner", "name", "since", "since4", "since26"} and seen[0]["since26"] < seen[0]["since4"]
+    rest, _ = client(lambda req: httpx.Response(200, json=[{"sha": "abc"}]), token=None)  # without a token: no counts
+    listed = rest.list_commits("org/app", "2026-08-21T00:00:00Z")
+    assert listed == [{"sha": "abc"}] and listed.weeks4 is None and listed.weeks26 is None

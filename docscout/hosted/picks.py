@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from docscout.analyze.gaps import Gap, kind_label
+from docscout.analyze.gaps import Gap, finding_key, kind_label
 from docscout.run.db import Store, StoredFinding
 from docscout.llm import help_requests
 from docscout.llm.review import model_label
@@ -23,6 +23,58 @@ NEW_FOR = timedelta(days=1)  # picks reported this recently are labeled "New"
 FREE_PICKS = 3
 EFFORT = {"S": "Small job", "M": "Medium job", "L": "Big job"}
 _EMOJI_CODE = re.compile(r":[a-z0-9_+-]{1,30}:")  # GitHub shows ":baby:" as an emoji; elsewhere it's noise
+
+
+# The kind of work a pick needs (M8 step 8b), worked out from its measured gaps. Writers turned some
+# kinds down in the contribution skill's trial (a guide page, an audit), and filter by it.
+WORK_KINDS = {
+    "descriptions": "Descriptions in the spec",
+    "examples": "Examples in the spec",
+    "annotations": "Descriptions and examples in the code the spec is generated from",
+    "page": "Endpoint docs in a Markdown page",
+}
+_DESCRIBING = {"description", "parameters", "fields", "errors", "success_schema", "overview", "security", "tags", "servers"}
+_EXAMPLES = {"request_example", "response_example"}
+MIN_WORK = 5  # operations or fields a kind needs to be named (the size cutoff, [report] min_effort_units)
+ONE_PERSON = 0.9  # the top committer's share of the recent commits at which the card says so
+ONE_PERSON_MIN_COMMITS = 10
+
+
+def work_kinds(gap: Gap, min_units: int = MIN_WORK) -> list[str]:
+    """What the work is: descriptions or examples in a hand-written spec, the code a generated
+    spec comes from, or a Markdown page of endpoint docs. Empty when DocScout measured none."""
+    if gap.kind == "prose":
+        return ["page"]
+    if gap.kind != "spec" or not gap.findings:
+        return []
+    if gap.generated:
+        return ["annotations"]
+    sizes = {"descriptions": 0, "examples": 0}
+    for f in gap.findings:
+        key = f.check or finding_key(vars(f))
+        group = "examples" if key in _EXAMPLES else "descriptions" if key in _DESCRIBING else None
+        if group:
+            sizes[group] = max(sizes[group], len(f.examples) + f.more)
+    named = [kind for kind in ("descriptions", "examples") if sizes[kind] >= min_units]
+    return named or [max(sizes, key=lambda kind: sizes[kind])]
+
+
+def work_label(kinds: list[str]) -> str | None:
+    if kinds == ["descriptions", "examples"]:
+        return "Descriptions and examples in the spec"
+    return WORK_KINDS.get(kinds[0]) if kinds else None
+
+
+def _one_person(stats: dict[str, Any]) -> str | None:
+    share, commits = stats.get("top_committer_share"), int(stats.get("commits_90d") or 0)
+    if share is None or share < ONE_PERSON or commits < ONE_PERSON_MIN_COMMITS:
+        return None
+    return f"One person made {round(share * 100)}% of the last {commits} commits, so reviews may wait on them"
+
+
+def _taken(issue: dict[str, Any]) -> dict[str, Any]:
+    why = "is assigned to someone" if issue.get("assigned") else "waits on " + ", ".join(f"#{n}" for n in issue.get("waits_on") or [])
+    return {**_issue(issue), "why": why}
 
 
 def _trusted(url: str) -> str | None:
@@ -48,6 +100,7 @@ def pick(finding: StoredFinding, rank: int, now: datetime | None = None) -> dict
         examples = ", ".join(clean(e, 80) for e in f.examples[:2])
         more = f" and {f.more} more" if f.more else ""
         findings.append(clean(f.text, 300) + (f" (e.g. {examples}{more})" if examples else ""))
+    kinds = work_kinds(gap)
     return {
         "rank": rank,
         "reported": reported.isoformat(timespec="seconds") if reported else None,  # sortable: always UTC
@@ -91,6 +144,14 @@ def pick(finding: StoredFinding, rank: int, now: datetime | None = None) -> dict
         # API-docs issues are shown as related, and the rest not at all.
         "issues": [_issue(i) for i in (d.get("issues") or [])[:3] if help_requests.counts(i)],
         "related": [_issue(i) for i in (d.get("issues") or [])[:3] if help_requests.related(i)],
+        # M8 step 8b: requests someone has taken, the kind of work, and the project's prospects.
+        "taken": [_taken(i) for i in (d.get("issues") or [])[:3] if help_requests.taken(i)],
+        "work_kinds": kinds,
+        "work_kind": work_label(kinds),
+        "slowed": clean(stats.get("slowed") or "", 200) or None,
+        "one_person": _one_person(stats),
+        "name_clash": [{"full_name": clean(r.get("full_name") or "", 140), "url": _trusted(repo_url(str(r.get("full_name") or ""))), "stars": int(r.get("stars") or 0)}
+                       for r in (d.get("name_clash") or {}).get("repos") or []][:2],  # fmt: skip
     }
 
 

@@ -32,7 +32,8 @@ from docscout.analyze.gaps import effort_label
 from docscout.analyze.scoring import opportunity_score
 from docscout.analyze.tree import has_contributing
 from docscout.find.github import GitHub, GitHubError
-from docscout.find.health import gate_activity, gate_metadata, health_score, parse_time, pr_stats
+from docscout.find.health import gate_activity, gate_metadata, health_score, parse_time, pr_stats, slowed
+from docscout.find.prospects import clash_due, name_clashes
 from docscout.llm import LLMClient, LLMError, LLMUnavailable, memory
 from docscout.llm import claims as claims_mod
 from docscout.llm import help_requests
@@ -112,6 +113,7 @@ def recheck(gh: GitHub, cfg: Config, finding: StoredFinding, now: datetime, api_
     pulls = gh.list_closed_pulls(name)
     commits = gh.list_commits(name, (now - timedelta(days=90)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     stats = pr_stats(pulls, commits, now)
+    stats.slowed = slowed(stats, cfg["health"])
     counted = [i for i in d.get("issues") or [] if help_requests.counts(i)]
     health_cfg = cfg["health"]
     thresholds = health_cfg | health_cfg.get("help_requested", {}) if any(i.get("outreach") for i in counted) else health_cfg
@@ -124,6 +126,12 @@ def recheck(gh: GitHub, cfg: Config, finding: StoredFinding, now: datetime, api_
     confidence = float((d.get("score") or {}).get("type_confidence", d.get("code_confidence", 0.6)))
     gap = api_type.analyze(DocsContext(gh=gh, full_name=name, repo=repo, tree=tree or [], readme=readme, head_sha=head, type_confidence=confidence))
     min_units = int(cfg["report"]["min_effort_units"])
+    measured = (d.get("gap") or {}).get("location")
+    why = api_type.excluded_reason(measured, tree or []) if measured else None
+    # M8: the spec DocScout measured turned out not to be the project's own API. The pick stays only
+    # if what's measured now passes every check below on its own; if not, that's the reason it leaves.
+    if why and (gap is None or (gap.check_manually and not counted) or (gap.effort_units is not None and gap.effort_units < min_units)):
+        return f"its measured spec isn't the project's own API: {why}", {}
     if gap is None:
         return "docs fixed: DocScout finds no gap in them any more", {}
     if gap.check_manually and not counted:
@@ -135,7 +143,9 @@ def recheck(gh: GitHub, cfg: Config, finding: StoredFinding, now: datetime, api_
         if before is not None and before >= min_units:
             return f"docs mostly fixed: only {gap.effort_units} operations or endpoints still need work, of {before}", {}
         return f"too small: only {gap.effort_units} operations or endpoints need work (the cutoff is {min_units})", {}
-    return None, {"gap": gap, "stats": stats, "health": health_score(stats, has_contributing(tree or [])), "head": head, "repo": repo, "counted": counted}
+    clash = name_clashes(gh, name, int(repo.get("stargazers_count") or 0)) if clash_due(d, now) else None
+    return None, {"gap": gap, "stats": stats, "health": health_score(stats, has_contributing(tree or []), cfg["health"]), "head": head, "repo": repo,
+                  "counted": counted, "name_clash": clash}  # fmt: skip
 
 
 def apply_recheck(d: dict[str, Any], result: dict[str, Any], cfg: Config, now: datetime) -> tuple[float, bool]:
@@ -154,6 +164,8 @@ def apply_recheck(d: dict[str, Any], result: dict[str, Any], cfg: Config, now: d
              score=score.as_dict(), breakdown=score.breakdown())  # fmt: skip
     d["repo"] = {**(d.get("repo") or {}), "stars": repo.get("stargazers_count"), "pushed_at": repo.get("pushed_at"), "description": repo.get("description")}
     d["history"] = (list(d.get("history") or []) + [{"date": now.isoformat(timespec="seconds"), "work": gap.effort_units, "score": round(score.total, 1)}])[-10:]
+    if result.get("name_clash") is not None:  # None: not due, or GitHub couldn't answer
+        d["name_clash"] = {"checked": now.isoformat(timespec="seconds"), "repos": result["name_clash"]}
     moved = bool(old) and gap.effort_units is not None and abs(gap.effort_units - old) / old >= REWRITE_SHARE
     return score.total, moved
 
@@ -232,6 +244,9 @@ def step(
             help_changed = False
             for issue in d.get("issues") or []:
                 number = str(int(issue["number"]))
+                looked_at = (state.get("issues") or {}).get(number) or []
+                if len(looked_at) > 3 and bool(issue.get("assigned")) != bool(looked_at[3]):  # M8: assigned requests don't count
+                    issue["assigned"], help_changed = bool(looked_at[3]), True
                 if f"issue {number}" not in what:
                     continue
                 now_state = (state.get("issues") or {}).get(number) or ["DELETED", None, 0]

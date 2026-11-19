@@ -72,6 +72,11 @@ class ApiType:
             return []
         return find_owned_files(tree, self.definition_pattern)
 
+    def excluded_reason(self, path: str, tree: list[dict[str, Any]]) -> str | None:
+        """Why the docs file at ``path`` isn't the project's own API, so analysis skips it (M8),
+        or None. A type that measures definition files says which ones it skips."""
+        return None
+
     def role_evidence(self, signals: Signals) -> Evidence:
         """Evidence the repo plays the role this type targets. Most API types target
         deployable services; a type that targets libraries would override this."""

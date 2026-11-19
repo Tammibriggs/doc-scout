@@ -25,15 +25,30 @@ REQUIREMENTS = {
     "CLA required": re.compile(r"contributor licen[cs]e agreement|\bCLA\b|cla[- ]assistant", re.IGNORECASE),
     "Commits need sign-off (DCO)": re.compile(r"signed-off-by|\bDCO\b|developer certificate of origin", re.IGNORECASE),
 }
-# Whole words only: "free-llm-api-hub" is a repo name, not a mention of LLMs (17 Oct).
-_AI_TERMS = re.compile(
-    r"(?<![\w/-])(AI[- ]generated|generated (?:by|with|using) AI|AI[- ]assisted|AI tools?|LLMs?|large language models?|ChatGPT|Copilot|Claude|Gemini)(?![\w/-])",
-    re.IGNORECASE,
-)
+# A requirement stated as absent doesn't count (M8, from the contribution skill's trial, 16-19 Nov):
+# vibemon's "This project does not currently require a Contributor License Agreement or Developer
+# Certificate of Origin sign-off" and cocoon's "There is no contributor license agreement to sign"
+# were shown as requirements. A negation earlier in the sentence counts, unless what follows it is
+# about signing ("if you have not signed the CLA", "can't accept PRs without a signed CLA") or a
+# condition ("we do not merge PRs unless you sign the CLA").
+_NEGATION = re.compile(r"\b(?:no|not|never|neither|nor|without)\b|n't\b", re.IGNORECASE)
+_STILL_REQUIRED = re.compile(r"\b(?:signed|unless|until|must|please|otherwise)\b", re.IGNORECASE)
+# Whole words only: "free-llm-api-hub" is a repo name, not a mention of LLMs (17 Oct). Terms that
+# describe using AI for the work count with any policy word; tool and model names need more (below).
+_AI_USE_TERMS = re.compile(r"(?<![\w/-])(AI[- ]generated|generated (?:by|with|using) AI|AI[- ]assisted|AI[- ]written|written (?:by|with|using) AI)(?![\w/-])", re.IGNORECASE)
+_AI_TOOLS = re.compile(r"(?<![\w/-])(AI tools?|AI assistants?|LLMs?|large language models?|ChatGPT|Copilot|Claude|Gemini)(?![\w/-])", re.IGNORECASE)
 # Links are dropped before looking for an AI policy: a contributors badge for that repo was quoted
 # as one (17 Oct). CLA checks keep them, since a cla-assistant badge is a real sign of a CLA.
 _LINK = re.compile(r"\]\([^)\s]*\)|<?https?://[^\s)>\]]+>?")
 _AI_POLICY_WORDS = re.compile(r"\b(contribut\w*|pull requests?|PRs?|accept\w*|prohibit\w*|disclos\w*|ban\w*|not allowed|reject\w*)\b", re.IGNORECASE)
+# A tool's name is a policy only next to policy words, or to the work and a verb for using it, and
+# only in CONTRIBUTING or the PR template (M8): READMEs name tools as features. Matched before:
+# chatvector's README ("contributors interested in … LLM orchestration"), cocoon's README ("Claude
+# subscription token … rejected keys block the step") and sortie's CONTRIBUTING ("You do not need
+# access to Jira, GitHub, or Claude to contribute").
+_AI_POLICY_STRONG = re.compile(r"\b(polic(?:y|ies)|disclos\w*|prohibit\w*|forbid\w*|ban(?:s|ned)?|not allowed|not permitted|not accepted)\b", re.IGNORECASE)
+_AI_WORK = re.compile(r"\b(contribut\w*|pull requests?|PRs?|patch(?:es)?|commits?|submissions?|submit\w*)\b", re.IGNORECASE)
+_AI_USE = re.compile(r"\b(use[sd]?|using|generat\w*|assist\w*|writ\w*|wrote|produc\w*|creat\w*|author\w*)\b", re.IGNORECASE)
 _SETUP_HEADINGS = re.compile(r"^#{1,6}[ \t]+.*\b(development|developing|running locally|run locally|getting started|install\w*|build\w* from source|setup)\b", re.IGNORECASE | re.MULTILINE)
 CONTRIBUTING = re.compile(r"^(\.github/|docs/)?contributing(\.\w+)?$", re.IGNORECASE)
 PR_TEMPLATE = re.compile(r"^(\.github/|docs/)?(pull_request_template\.md|PULL_REQUEST_TEMPLATE\.md)$", re.IGNORECASE)
@@ -60,16 +75,36 @@ def _quote(text: str, match: re.Match[str], limit: int = 140) -> str:
     return match.group(0)
 
 
+def _sentence_start(text: str, match: re.Match[str]) -> int:
+    for sentence in _SENTENCE.finditer(text):
+        if sentence.start() <= match.start() < sentence.end():
+            return sentence.start()
+    return match.start()
+
+
+def negated(text: str, match: re.Match[str]) -> bool:
+    """True if the sentence says the matched requirement doesn't apply ("there is no CLA")."""
+    before = text[_sentence_start(text, match) : match.start()]
+    return any(not _STILL_REQUIRED.search(before[neg.end() :]) for neg in _NEGATION.finditer(before))
+
+
+def _ai_policy(sentence: str, source: str) -> bool:
+    if _AI_USE_TERMS.search(sentence):
+        return bool(_AI_POLICY_WORDS.search(sentence))
+    if source == "README" or not _AI_TOOLS.search(sentence):
+        return False
+    return bool(_AI_POLICY_STRONG.search(sentence) or (_AI_WORK.search(sentence) and _AI_USE.search(sentence)))
+
+
 def find_requirements(text: str, source: str) -> list[str]:
     found = []
     for label, pattern in REQUIREMENTS.items():
-        match = pattern.search(text)
+        match = next((m for m in pattern.finditer(text) if not negated(text, m)), None)
         if match:
             found.append(f'{label} ("{_quote(text, match)}" in {source})')
     prose = _LINK.sub(" ", text)
-    for match in _AI_TERMS.finditer(prose):
-        sentence = _quote(prose, match, limit=400)
-        if _AI_POLICY_WORDS.search(sentence):
+    for match in sorted([*_AI_USE_TERMS.finditer(prose), *_AI_TOOLS.finditer(prose)], key=lambda m: m.start()):
+        if _ai_policy(_quote(prose, match, limit=400), source):
             found.append(f'AI-contribution policy ("{_quote(prose, match)}" in {source})')
             break
     return found

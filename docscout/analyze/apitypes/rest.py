@@ -42,8 +42,10 @@ _RUNTIME_SPEC = re.compile(
     re.IGNORECASE,
 )
 _DOCS_FILE = re.compile(r"(api|endpoint|rest)[^/]*\.(md|mdx|markdown)$|(^|/)api/[^/]+\.(md|mdx|markdown)$", re.IGNORECASE)
-# Notes for the project's own developers (decision records, audits, proposals), not API docs for users.
-_INTERNAL_DOCS = re.compile(r"(^|[/_-])(adrs?|rfcs?|decisions?|proposals?|design|audits?|internal|meetings?|changelogs?|archive)([/_-]|$)", re.IGNORECASE)
+# Notes for the project's own developers (decision records, audits, proposals, guides for
+# contributors), not API docs for users. dittofeed's packages/docs/contributing/updating-api-docs.mdx
+# explains how to update the API reference (M8, 19 Nov).
+_INTERNAL_DOCS = re.compile(r"(^|[/_-])(adrs?|rfcs?|decisions?|proposals?|design|audits?|internal|meetings?|changelogs?|archive|contributing)([/_-]|$)", re.IGNORECASE)
 # Hidden folders hold tool settings and instructions for AI coding agents (.agents/, .claude/,
 # .cursor/), not docs for users. Seen 15 Oct: ChurchCRM's .agents/skills/churchcrm/api-development.md.
 _HIDDEN_DIR = re.compile(r"(^|/)\.[^/]+/")
@@ -71,6 +73,72 @@ _GENERATOR_FILES_BESIDE = ("docs.go",)
 # API is in openapi/box.openapi.yaml. Such a spec is measured only when the repo has no other. Not
 # at the repo's root: a repo the generator wrote whole is measured as before.
 _GENERATOR_MARK = "/.openapi-generator/"
+
+# Specs that aren't the project's own API (M8, from the contribution skill's trial, 16-19 Nov):
+# - in a hidden folder: dittofeed's .tmp/open-api-apps.json, a temporary file;
+# - a feature's design contract, as spec-kit writes them (specs/<feature>/contracts/): DocScout
+#   measured OpenELIS's specs/OGC-284-…/contracts/…openapi.yml;
+# - in a folder that says it holds another project's files (a SOURCES.md or UPSTREAM note, not at
+#   the root): vibemon's spec/e2b/, "copied byte-for-byte from upstream E2B repositories".
+_HIDDEN_FOLDER = re.compile(r"(^|/)\.[^/]+/")
+_DESIGN_CONTRACT = re.compile(r"(^|/)specs?/([^/]+/)+contracts/", re.IGNORECASE)  # also specs/005-eqa-module/addendum/contracts/
+_VENDORED_NOTE = re.compile(r"^(sources|upstream|vendored|vendor)(\.(md|txt))?$", re.IGNORECASE)
+
+# Scripts that write a spec from the code, so the spec is generated (M8, from the trial). Seen in or
+# below the spec's folder: neuronpedia's apps/graph/dump_openapi.py, openreader's
+# packages/compute-worker/scripts/generate-openapi.ts and gaia's gaia_agent/export_openapi.py. Seen
+# elsewhere: bull-board's packages/api/scripts/generateOpenApi.ts, which writes
+# website/docs/public/openapi.json through scripts/openapi/artifacts.ts. A script outside the spec's
+# folder counts only when its text names the spec, and so does a test that fails when the committed
+# spec goes stale (a drift test). The exact names keep out scripts that generate a client from it.
+_GENERATOR_SCRIPT = re.compile(r"^(export|dump|generate|gen|build|write|emit|update|create)[-_]?(openapi|swagger)\.(py|ts|js|mjs|cjs|go|rb|sh|php|java|kt|rs|cs)$", re.IGNORECASE)
+_GENERATOR_HELPER = re.compile(r"(^|/)(scripts?|tools?|bin|hack)/(openapi|swagger)/[^/]+\.(py|ts|js|mjs|cjs|go|rb|sh)$", re.IGNORECASE)
+_DRIFT_CHECK = re.compile(r"(openapi|swagger)[\w.-]*(drift|artifact|stale|sync|up[-_]?to[-_]?date)|(drift|stale)[\w.-]*(openapi|swagger)", re.IGNORECASE)
+_DEFAULT_SPEC_NAME = re.compile(r"^(openapi|swagger)\.(json|ya?ml)$", re.IGNORECASE)
+MAX_GENERATOR_READS = 3
+
+
+def vendored_dirs(tree: list[dict]) -> set[str]:
+    """Folders (not the root) holding a note that their files come from another project."""
+    found = set()
+    for entry in tree:
+        folder, _, name = entry.get("path", "").rpartition("/")
+        if folder and _VENDORED_NOTE.match(name):
+            found.add(folder)
+    return found
+
+
+def not_own_reason(path: str, vendored: set[str]) -> str | None:
+    """Why the spec at ``path`` isn't the project's own API, or None."""
+    folder = path.rpartition("/")[0]
+    if _HIDDEN_FOLDER.search(path):
+        return "it's in a hidden folder"
+    if _DESIGN_CONTRACT.search(path):
+        return "it's a feature's design contract"
+    if any(folder == d or folder.startswith(d + "/") for d in vendored):
+        return "it's another project's spec, copied into the repo"
+    return None
+
+
+def generated_by_script(gh: Any, full_name: str, path: str, tree: list[dict], head_sha: str | None) -> bool:
+    """True if a script in the repo writes the spec at ``path`` (see ``_GENERATOR_SCRIPT``). Reads
+    at most ``MAX_GENERATOR_READS`` files, and only when the repo has such scripts."""
+    folder, _, base = path.rpartition("/")
+    blobs = [e.get("path", "") for e in tree if e.get("type", "blob") == "blob"]
+    scripts = [p for p in blobs if _GENERATOR_SCRIPT.match(p.rpartition("/")[2])]
+    if folder and any(p.startswith(folder + "/") for p in scripts):
+        return True  # beside the spec, or below its folder
+    others = [p for p in blobs if p in scripts or _GENERATOR_HELPER.search(p) or _DRIFT_CHECK.search(p.rpartition("/")[2])]
+    names = [path] if _DEFAULT_SPEC_NAME.match(base) else [path, base]  # "openapi.json" alone could be any spec
+    for candidate in sorted(others, key=lambda p: (p.count("/"), p))[:MAX_GENERATOR_READS]:
+        try:
+            content = gh.get_file(full_name, candidate, ref=head_sha, max_bytes=256 * 1024)
+        except GitHubError:
+            continue
+        text = (content or b"").decode("utf-8", "replace")
+        if any(name in text for name in names):
+            return True
+    return False
 
 GAP_ELSEWHERE = 40  # no endpoints in the repo, but docs probably exist elsewhere
 CAP_CHECK_MANUALLY = 50
@@ -136,8 +204,12 @@ class RestApi(ApiType):
             elif _API_NAMED.search(name):
                 api_named.append(f)
         clients = generated_client_dirs(tree)
-        found = named + in_folder + api_named
+        vendored = vendored_dirs(tree)
+        found = [f for f in named + in_folder + api_named if not_own_reason(f.path, vendored) is None]
         return [f for f in found if not in_generated_client(f.path, clients)], [f for f in found if in_generated_client(f.path, clients)]
+
+    def excluded_reason(self, path: str, tree: list[dict[str, Any]]) -> str | None:
+        return not_own_reason(path, vendored_dirs(tree))
 
     def analyze(self, ctx: DocsContext) -> Gap | None:
         owner_repos: list[dict] | None = None
@@ -216,7 +288,7 @@ class RestApi(ApiType):
         path, report = best
         folder = path.rpartition("/")[0]
         beside = {f"{folder}/{name}" if folder else name for name in _GENERATOR_FILES_BESIDE}
-        generated = report.generated or any(e.get("path") in beside for e in ctx.tree)
+        generated = report.generated or any(e.get("path") in beside for e in ctx.tree) or generated_by_script(ctx.gh, ctx.full_name, path, ctx.tree, ctx.head_sha)
         if generated:
             suggestion = "This spec is generated: improve the descriptions and examples in the code annotations it's generated from, not the file itself."
         else:
@@ -237,6 +309,7 @@ class RestApi(ApiType):
             (e["path"] for e in ctx.tree
              if e.get("type") == "blob" and _DOCS_FILE.search(e.get("path", "")) and is_owned_path(e["path"])
              and not _INTERNAL_DOCS.search(e["path"].rpartition("/")[0]) and not _HIDDEN_DIR.search(e["path"])
+             and not _DESIGN_CONTRACT.search(e["path"])  # OpenELIS's specs/479-reporting-mvp/contracts/export-api.md (M8)
              and 0 < int(e.get("size") or 0) <= MAX_DOCS_BYTES),
             key=lambda p: (p.count("/"), p),
         )  # fmt: skip

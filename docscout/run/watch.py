@@ -2,7 +2,7 @@
 
 One GraphQL request asks, for each pick: its current name, whether it's archived, its last push,
 the version of the measured docs file, its open PRs (how many, the latest update), and each
-help-request issue's state, update time and comment count. Checked 6 Nov: 120 picks in 2
+help-request issue's state, update time, comment count and assignees (since M8). Checked 6 Nov: 120 picks in 2
 requests and 19 seconds, 1 point each of the 5,000 an hour. Renames are followed, and a deleted
 repo or issue fails only its own part of the answer.
 
@@ -39,7 +39,7 @@ def _block(alias: str, finding: StoredFinding) -> str:
     ]
     for issue in (d.get("issues") or [])[:3]:
         number = int(issue["number"])
-        parts.append(f"i{number}: issue(number: {number}) {{ state updatedAt comments {{ totalCount }} }}")
+        parts.append(f"i{number}: issue(number: {number}) {{ state updatedAt comments {{ totalCount }} assignees {{ totalCount }} }}")
     location = (d.get("gap") or {}).get("location")
     if location:
         parts.append(f"docs: object(expression: {_q('HEAD:' + location)}) {{ ... on Blob {{ oid }} }}")
@@ -54,9 +54,10 @@ def _state(node: dict[str, Any], missing: set[str], alias: str, finding: StoredF
         number = int(issue["number"])
         value = node.get(f"i{number}")
         if value is None or f"{alias}.i{number}" in missing:
-            issues[str(number)] = ["DELETED", None, 0]
-        else:
-            issues[str(number)] = [value.get("state"), value.get("updatedAt"), (value.get("comments") or {}).get("totalCount", 0)]
+            issues[str(number)] = ["DELETED", None, 0, 0]
+        else:  # state, last update, comments, and how many people it's assigned to (M8)
+            issues[str(number)] = [value.get("state"), value.get("updatedAt"), (value.get("comments") or {}).get("totalCount", 0),
+                                   (value.get("assignees") or {}).get("totalCount", 0)]  # fmt: skip
     return {
         "name": node.get("nameWithOwner"),
         "archived": bool(node.get("isArchived")),
@@ -104,6 +105,8 @@ def changed(old: dict[str, Any] | None, new: dict[str, Any]) -> set[str]:
     if list(old.get("prs") or []) != list(new.get("prs") or []):
         found.add("prs")
     for number, value in (new.get("issues") or {}).items():
-        if list((old.get("issues") or {}).get(number) or []) != list(value):
+        before = list((old.get("issues") or {}).get(number) or [])
+        now = list(value)[:3] if len(before) == 3 else list(value)  # a look before M8 had no assignees
+        if before != now:
             found.add(f"issue {number}")
     return found

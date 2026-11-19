@@ -79,3 +79,39 @@ def test_health_score_bounds():
     best = PRStats(outsider_merged_180d=10, outsider_closed_unmerged_180d=0, median_ttm_days=1, human_committers_90d=9)
     assert health_score(best, has_contributing=True) == 1.0
     assert health_score(PRStats(), has_contributing=False) == 0.0
+
+
+# ---------------------------------------------------------------------- slowing down (M8)
+
+SLOWED_CFG = {"slowed_commits_4w": 5, "slowed_pace_share": 0.25, "slowed_health_factor": 0.5}
+
+
+def counted_commits(commits, weeks4, weeks26):
+    from docscout.find.github import CommitList
+
+    listed = CommitList(commits)
+    listed.weeks4, listed.weeks26 = weeks4, weeks26
+    return listed
+
+
+def test_the_commit_counts_and_the_top_committers_share_come_with_the_stats(now):
+    commits = counted_commits([commit("ana")] * 19 + [commit("bo")], weeks4=8, weeks26=319)
+    stats = pr_stats([], commits, now)
+    assert (stats.commits_4w, stats.commits_26w, stats.top_committer_share) == (8, 319, 0.95)
+    assert pr_stats([], [commit("ana")], now).commits_4w is None  # a plain list (no token): unknown
+
+
+def test_a_project_that_has_slowed_says_so_and_its_health_is_halved(now):
+    from docscout.find.health import slowed
+
+    # openbot on 19 Nov: 5th of 310 with 8 commits in its last 4 weeks, against about 57 every 4 weeks before.
+    falling = PRStats(outsider_merged_180d=5, human_committers_90d=5, commits_4w=8, commits_26w=319)
+    assert slowed(falling, SLOWED_CFG) == "Slowing down: 8 commits in the last 4 weeks, about 57 every 4 weeks in the 22 weeks before"
+    quiet = PRStats(commits_4w=3, commits_26w=20)  # always slow, not slowing
+    assert slowed(quiet, SLOWED_CFG).startswith("Little activity: 3 commits in the last 4 weeks, about 3 every 4 weeks")
+    busy = PRStats(commits_4w=48, commits_26w=300)
+    assert slowed(busy, SLOWED_CFG) is None and slowed(PRStats(), SLOWED_CFG) is None  # unknown counts: not slowed
+    full = health_score(falling, True)
+    falling.slowed = slowed(falling, SLOWED_CFG)
+    assert health_score(falling, True, SLOWED_CFG) == round(full * 0.5, 3)
+    assert health_score(falling, True) == full  # without the settings (the laptop's eval code), as before

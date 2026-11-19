@@ -6,6 +6,7 @@ Everything here is code-only, so README text (or an LLM reading it) can't influe
 from __future__ import annotations
 
 import statistics
+from collections import Counter
 from dataclasses import asdict, dataclass
 import re
 from datetime import datetime, timedelta, timezone
@@ -66,6 +67,13 @@ class PRStats:
     docs_prs_merged: int = 0
     human_committers_90d: int = 0
     commits_90d: int = 0
+    # Is the project slowing down? (M8, docs/PLAN.md section 23.) Commits on the default branch in
+    # the last 4 and 26 weeks (None when unknown), the share of the human commits among the last 100
+    # of 90 days made by one person, and why it looks slowed (:func:`slowed`; None if it doesn't).
+    commits_4w: int | None = None
+    commits_26w: int | None = None
+    top_committer_share: float | None = None
+    slowed: str | None = None
 
     @property
     def outsider_merge_rate(self) -> float:
@@ -107,17 +115,37 @@ def pr_stats(closed_pulls: list[dict[str, Any]], commits: list[dict[str, Any]], 
     if ttm:
         stats.median_ttm_days = round(statistics.median(ttm), 1)
 
-    authors: set[str] = set()
+    authors: Counter[str] = Counter()
     for commit in commits:
         login = (commit.get("author") or {}).get("login")
         if _is_bot_login(login):
             continue
         identity = login or ((commit.get("commit") or {}).get("author") or {}).get("email")
         if identity and "[bot]" not in identity:
-            authors.add(identity.lower())
+            authors[identity.lower()] += 1
             stats.commits_90d += 1
     stats.human_committers_90d = len(authors)
+    if authors:
+        stats.top_committer_share = round(max(authors.values()) / stats.commits_90d, 2)
+    stats.commits_4w = getattr(commits, "weeks4", None)  # GitHub.list_commits counts them with a token
+    stats.commits_26w = getattr(commits, "weeks26", None)
     return stats
+
+
+def slowed(stats: PRStats, cfg: dict[str, Any]) -> str | None:
+    """Why the project looks like it's slowing down (M8), or None: at most ``slowed_commits_4w``
+    commits in the last 4 weeks, or the last 4 weeks at most ``slowed_pace_share`` of its pace in
+    the 22 weeks before. On the 310 picks of 19 Nov, 65 had slowed, 7 of them in the top 30: openbot
+    was 5th with 8 commits in 4 weeks, against about 57 every 4 weeks before. None when unknown."""
+    if stats.commits_4w is None or stats.commits_26w is None:
+        return None
+    recent = stats.commits_4w
+    before = max(0, stats.commits_26w - recent) * 4 / 22  # commits every 4 weeks, in the 22 weeks before
+    share = float(cfg.get("slowed_pace_share", 0.25))
+    if recent > int(cfg.get("slowed_commits_4w", 5)) and recent > share * before:
+        return None
+    what = "Slowing down" if recent <= share * before or recent < before / 2 else "Little activity"
+    return f"{what}: {recent} commit{'' if recent == 1 else 's'} in the last 4 weeks, about {round(before)} every 4 weeks in the 22 weeks before"
 
 
 def gate_activity(stats: PRStats, cfg: dict[str, Any]) -> str | None:
@@ -128,7 +156,10 @@ def gate_activity(stats: PRStats, cfg: dict[str, Any]) -> str | None:
     return None
 
 
-def health_score(stats: PRStats, has_contributing: bool) -> float:
+def health_score(stats: PRStats, has_contributing: bool, cfg: dict[str, Any] | None = None) -> float:
+    """0-1. With the ``[health]`` settings, a project that has slowed (``stats.slowed``) has its
+    score multiplied by ``slowed_health_factor`` (M8): at 0.5, on the picks of 19 Nov, no slowed
+    project stayed in the top 10 and 2 of the 7 in the top 30 did (openbot went from 5th to 16th)."""
     if stats.median_ttm_days is None:
         ttm_score = 0.0
     else:
@@ -140,6 +171,8 @@ def health_score(stats: PRStats, has_contributing: bool) -> float:
         + 0.20 * min(1.0, stats.human_committers_90d / 5)
         + 0.10 * (1.0 if has_contributing else 0.0)
     )
+    if cfg is not None and stats.slowed:
+        score *= float(cfg.get("slowed_health_factor", 0.5))
     return round(score, 3)
 
 

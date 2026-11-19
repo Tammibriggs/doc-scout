@@ -220,6 +220,10 @@
             <span class="sort" role="group" aria-labelledby="size-label">
               {% for value, name in sizes %}{% if size == value %}<strong aria-current="true">{{ name }}</strong>{% else %}<a href="{{ link(size=value) }}">{{ name }}</a>{% endif %}{% endfor %}
             </span>
+            <p class="label" id="work-label">Kind of work</p>
+            <span class="sort" role="group" aria-labelledby="work-label">
+              {% for value, name in works %}{% if work == value %}<strong aria-current="true">{{ name }}</strong>{% else %}<a href="{{ link(work=value) }}">{{ name }}</a>{% endif %}{% endfor %}
+            </span>
             <p class="label">Help requests</p>
             {% if help_only %}<a class="toggle on" href="{{ link(help_only=False) }}" aria-current="true">✓ Maintainers asked for help</a>
             {% else %}<a class="toggle" href="{{ link(help_only=True) }}">Maintainers asked for help</a>{% endif %}
@@ -235,6 +239,7 @@
       <input type="search" name="q" value="{{ q or '' }}" maxlength="60" placeholder="Search by what it's about: AI, payments, Go…" aria-label="Search the picks by what the project is about" enterkeyhint="search">
       {% if sort == "latest" %}<input type="hidden" name="sort" value="latest">{% endif %}
       {% if size %}<input type="hidden" name="size" value="{{ size }}">{% endif %}
+      {% if work %}<input type="hidden" name="work" value="{{ work }}">{% endif %}
       {% if help_only %}<input type="hidden" name="help" value="1">{% endif %}
       <button type="submit">Search</button>
     </form>
@@ -244,9 +249,10 @@
     <div class="active">
       {% if q %}<a class="remove" href="{{ link(q=None) }}" aria-label="Remove the search: {{ q }}">“{{ q }}” <span aria-hidden="true">✕</span></a>{% endif %}
       {% if size %}<a class="remove" href="{{ link(size=None) }}" aria-label="Remove the filter: {{ size_name | lower }} jobs">{{ size_name }} job <span aria-hidden="true">✕</span></a>{% endif %}
+      {% if work %}<a class="remove" href="{{ link(work=None) }}" aria-label="Remove the filter: {{ work_name | lower }}">{{ work_name }} <span aria-hidden="true">✕</span></a>{% endif %}
       {% if help_only %}<a class="remove" href="{{ link(help_only=False) }}" aria-label="Remove the filter: maintainers asked for help">Maintainers asked for help <span aria-hidden="true">✕</span></a>{% endif %}
       {% if filtered %}<span>{{ matching }} of {{ total }} match{% if not subscribed and matching %}, {{ picks | length }} of them free{% endif %}</span>{% endif %}
-      {% if subscribed and filtered %}<a href="{{ link(size=None, help_only=False, q=None) }}">Clear filters</a>{% endif %}
+      {% if subscribed and filtered %}<a href="{{ link(size=None, help_only=False, q=None, work=None) }}">Clear filters</a>{% endif %}
       {% if pages > 1 %}<span>Page {{ page_number }} of {{ pages }}</span>{% endif %}
     </div>
     {% endif %}
@@ -254,9 +260,9 @@
     {% if not picks and q and matching %}
     <p class="empty">None of the free picks match “{{ q }}”, but {{ matching }} open pick{{ " does" if matching == 1 else "s do" }}. Subscribe to see {{ "it" if matching == 1 else "them" }}.</p>
     {% elif not picks and filtered %}
-    <p class="empty">No open picks match {% if q %}“{{ q }}”{% if size or help_only %} with these filters{% endif %}{% else %}these filters{% endif %} right now.
+    <p class="empty">No open picks match {% if q %}“{{ q }}”{% if size or help_only or work %} with these filters{% endif %}{% else %}these filters{% endif %} right now.
       {% if suggestions %}<span class="try">Try a broader word: {% for label, query, count in suggestions %}<a href="{{ link(q=query) }}">{{ label }}</a> ({{ count }}){{ ", " if not loop.last }}{% endfor %}.</span>{% endif %}
-      {% if subscribed %}<span class="try"><a href="{{ link(size=None, help_only=False, q=None) }}">Show every pick</a></span>{% endif %}</p>
+      {% if subscribed %}<span class="try"><a href="{{ link(size=None, help_only=False, q=None, work=None) }}">Show every pick</a></span>{% endif %}</p>
     {% elif not picks %}
     <p class="empty">The first picks are on their way. DocScout checks projects every day, so come back tomorrow.</p>
     {% endif %}
@@ -281,6 +287,7 @@
           {% if p.issues %}<li class="chip blue">Maintainers asked for help</li>{% endif %}
           {% if p.claimed_out %}<li class="chip amber" title="Open PRs or offers cover nearly all of the work: see Before you start">Someone is on it</li>{% elif p.partly %}<li class="chip amber" title="Open PRs or offers cover part of the work: see Before you start">Partly claimed</li>{% elif p.claim_checked %}<li class="chip green" title="DocScout checks the open PRs and comments every day">Not claimed</li>{% endif %}
           {% if p.outside_prs %}<li class="chip">{{ p.outside_prs }} outside PR{{ "" if p.outside_prs == 1 else "s" }} merged lately</li>{% endif %}
+          {% if p.slowed %}<li class="chip amber" title="{{ p.slowed }}">{{ p.slowed.split(":")[0] }}</li>{% endif %}
           {% if p.found %}<li class="chip">Found {{ p.found }}{% if p.checked_ago %} · checked {{ p.checked_ago }}{% endif %}</li>{% endif %}
         </ul>
 
@@ -288,6 +295,7 @@
           <p class="label">What needs doing</p>
           <p>{{ p.headline }}</p>
           <p class="file">{{ p.gap_heading }}{% if p.gap_file %}: {% if p.gap_file_url %}<a href="{{ p.gap_file_url }}" target="_blank" rel="noopener"><code>{{ p.gap_file }}</code></a>{% else %}<code>{{ p.gap_file }}</code>{% endif %}{% endif %}</p>
+          {% if p.work_kind %}<p class="file">Kind of work: {{ p.work_kind[0] | lower }}{{ p.work_kind[1:] }}</p>{% endif %}
         </div>
 
         {% if p.why %}
@@ -310,7 +318,11 @@
               {% if p.claimed and p.work_left is not none %}<li>Work left once these are counted: {{ p.work_left }} of {{ p.work }} {{ p.work_noun }}</li>{% endif %}
               {% for c in p.stale_offers %}<li>{{ c }}</li>{% endfor %}
               {% for r in p.requirements %}<li class="warn">{{ r }}</li>{% endfor %}
+              {% if p.slowed %}<li class="warn">{{ p.slowed }}</li>{% endif %}
+              {% if p.one_person %}<li>{{ p.one_person }}</li>{% endif %}
+              {% for c in p.name_clash %}<li>Shares its name with {% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener">{{ c.full_name }}</a>{% else %}{{ c.full_name }}{% endif %} (★ {{ "{:,}".format(c.stars) }}), a much bigger project, so people searching for it may find that one first</li>{% endfor %}
               {% for i in p.issues %}<li>Maintainers asked for help: {% if i.url %}<a href="{{ i.url }}" target="_blank" rel="noopener">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</li>{% endfor %}
+              {% for i in p.taken %}<li class="warn">A request for this work {{ i.why }}: {% if i.url %}<a href="{{ i.url }}" target="_blank" rel="noopener">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</li>{% endfor %}
               {% for i in p.related %}<li>Related issue: {% if i.url %}<a href="{{ i.url }}" target="_blank" rel="noopener">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</li>{% endfor %}
               {% for d in p.published %}<li>{{ d }}</li>{% endfor %}
               {% for d in p.check_manually %}<li>Check manually: {{ d }}</li>{% endfor %}
@@ -340,7 +352,7 @@
         <ul>
           <li>Every open pick, checked every 6 hours for anyone already on it</li>
           <li>Newest first, to see what was just found</li>
-          <li>Search by what the project is about, and filters for the size of the job and for projects whose maintainers asked for help</li>
+          <li>Search by what the project is about, and filters for the size and kind of the job and for projects whose maintainers asked for help</li>
           <li>Gemma's first steps for each project</li>
           <li>Nothing to install, and cancel anytime</li>
         </ul>

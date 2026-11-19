@@ -45,11 +45,15 @@ from docscout.run.sanitize import clean, is_github_url
 
 COOKIE = "docscout_pass"
 PER_PAGE = 10  # picks per page for subscribers
-# Subscribers' filters (8 Nov): the job's size, and only picks whose maintainers asked for help.
+# Subscribers' filters (8 Nov): the job's size, the kind of work (M8), and only picks whose
+# maintainers asked for help.
 # Visitors get none, since a filter would show them picks beyond the free 3. Anyone can search
 # (hosted.search): subscribers see what matches, visitors how many match and the free ones that do.
 SIZES = {"small": "S", "medium": "M", "big": "L"}
 SIZE_CHOICES = [(None, "Any size"), ("small", "Small"), ("medium", "Medium"), ("big", "Big")]
+# The kind of work (M8 step 8b, hosted.picks.work_kinds): writers turn some kinds down.
+WORK_CHOICES = [(None, "Any kind"), ("descriptions", "Descriptions"), ("examples", "Examples"), ("annotations", "In the code"), ("page", "Docs page")]
+WORK = {value: name for value, name in WORK_CHOICES if value}
 PASS_SECONDS = 31 * 24 * 3600  # a month's subscription, plus a day
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -65,7 +69,8 @@ API_MAX_LIMIT = 100
 API_HEADERS = {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*"}
 # What /api/picks shows of each pick, enough to shortlist; /api/picks/{owner}/{repo} has every field.
 SUMMARY = ("full_name", "url", "rank", "score", "reported", "new", "checked", "language", "stars", "description", "topics",
-           "effort", "gap_heading", "headline", "published", "outside_prs", "claimed_out", "partly", "work", "work_left", "work_noun")  # fmt: skip
+           "effort", "gap_heading", "headline", "published", "outside_prs", "claimed_out", "partly", "work", "work_left", "work_noun",
+           "work_kinds", "work_kind", "slowed")  # fmt: skip
 
 
 
@@ -86,12 +91,13 @@ def ago(iso: str | None, now: float) -> str | None:
         return f"{hours} hour{'s' if hours != 1 else ''} ago"
     return f"{hours // 24} days ago"
 
-def picks_link(*, page: int = 1, sort: str = "best", size: str | None = None, help_only: bool = False, q: str | None = None) -> str:
+def picks_link(*, page: int = 1, sort: str = "best", size: str | None = None, help_only: bool = False, q: str | None = None, work: str | None = None) -> str:
     """The list's address with these choices: only the ones that differ from the defaults."""
     params = [("q", q)] if q else []
     params += [("page", str(page))] if page > 1 else []
     params += [("sort", "latest")] if sort == "latest" else []
     params += [("size", size)] if size in SIZES else []
+    params += [("work", work)] if work in WORK else []
     params += [("help", "1")] if help_only else []
     return ("/?" + urlencode(params) if params else "/") + "#picks"
 
@@ -140,7 +146,7 @@ def create_app(
         listing = atlas.listing()
         total = listing.count
         subscribed = valid_pass(request.cookies.get(COOKIE), secret, clock())
-        pages, number, sort, size, help_only = 1, 1, "best", None, False
+        pages, number, sort, size, help_only, work = 1, 1, "best", None, False, None
         q = clean(request.query_params.get("q", "")[:MAX_QUERY], MAX_QUERY) or None  # cut, not shortened with "…"
         free = total
         searched: list[dict[str, Any]] = []  # what a suggested search looks through: the searched fields only
@@ -152,6 +158,9 @@ def create_app(
             if request.query_params.get("size") in SIZES:
                 size = request.query_params["size"]
                 where["effort"] = EFFORT[SIZES[size]]
+            if request.query_params.get("work") in WORK:
+                work = request.query_params["work"]
+                where["work_kinds"] = work  # a pick can need more than one kind
             if request.query_params.get("help") == "1":
                 help_only = True
                 where["asked_for_help"] = True  # the "Maintainers asked for help" chip
@@ -180,7 +189,7 @@ def create_app(
         shown = [{**p, "checked_ago": ago(p.get("checked"), clock())} for p in shown]
 
         def link(**changes: Any) -> str:  # the current choices, with some changed; a change starts again at page 1
-            return picks_link(**{"sort": sort, "size": size, "help_only": help_only, "q": q, **changes})
+            return picks_link(**{"sort": sort, "size": size, "help_only": help_only, "q": q, "work": work, **changes})
 
         return page(
             request,
@@ -194,11 +203,14 @@ def create_app(
             sort=sort,
             size=size,
             help_only=help_only,
-            filtered=bool(size or help_only or q),
-            active_count=int(bool(size)) + int(help_only),
+            work=work,
+            filtered=bool(size or help_only or q or work),
+            active_count=int(bool(size)) + int(help_only) + int(bool(work)),
             size_name=dict(SIZE_CHOICES).get(size),
+            work_name=WORK.get(work or ""),
             matching=matching,
             sizes=SIZE_CHOICES,
+            works=WORK_CHOICES,
             link=link,
             total=total,
             subscribed=subscribed,
@@ -262,6 +274,8 @@ def create_app(
                     "what": f"open picks, best first, {API_LIMIT} a page; each with a summary and the link to the whole pick",
                     "q": "words a project is about, as in the website's search (\"ai\", \"payments\", \"go\")",
                     "size": "small, medium or big: the job's size (the card's effort)",
+                    "work": "descriptions, examples, annotations or page: the kind of work (descriptions or examples in a "
+                            "hand-written spec, the code a generated spec comes from, or a Markdown page of endpoint docs)",
                     "help": "1: only picks whose maintainers asked for this work",
                     "sort": "best (the default) or latest: newest first",
                     "page": "1 and up",
@@ -274,11 +288,13 @@ def create_app(
 
     async def api_picks(request: Request) -> Response:
         params = request.query_params
-        size, sort, help_only = params.get("size"), params.get("sort", "best"), params.get("help", "0")
+        size, sort, help_only, work = params.get("size"), params.get("sort", "best"), params.get("help", "0"), params.get("work")
         page, limit = _whole(params.get("page", "1")), _whole(params.get("limit", str(API_LIMIT)))
         problems = []
         if size is not None and size not in SIZES:
             problems.append(f"size must be one of {', '.join(SIZES)}")
+        if work is not None and work not in WORK:
+            problems.append(f"work must be one of {', '.join(WORK)}")
         if sort not in ("best", "latest"):
             problems.append("sort must be best or latest")
         if help_only not in ("0", "1"):
@@ -297,6 +313,8 @@ def create_app(
             chosen = [picks[i] for i in sorted(range(len(picks)), key=places.__getitem__)]
         if size:
             chosen = [p for p in chosen if p.get("effort") == EFFORT[SIZES[size]]]
+        if work:
+            chosen = [p for p in chosen if work in (p.get("work_kinds") or [])]
         if help_only == "1":
             chosen = [p for p in chosen if p.get("issues")]
         q = clean(params.get("q", "")[:MAX_QUERY], MAX_QUERY) or None

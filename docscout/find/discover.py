@@ -27,7 +27,7 @@ from docscout.analyze.apitypes import ApiType
 from docscout.find.classify import Classification, classify
 from docscout.settings.config import Config, data_dir
 from docscout.find.github import AuthError, GitHub, GitHubError, NotFound, RateLimited
-from docscout.find.health import PRStats, gate_activity, gate_metadata, health_score, pr_stats, star_range_reason, utcnow
+from docscout.find.health import PRStats, gate_activity, gate_metadata, health_score, pr_stats, slowed, star_range_reason, utcnow
 from docscout.settings.profile import LanguagePolicy, language_policy
 from docscout.find.sources import Candidate, awesome_selfhosted, code_search, help_requested, repo_search
 
@@ -145,6 +145,7 @@ def evaluate(
     pulls = gh.list_closed_pulls(cand.full_name)
     commits = gh.list_commits(cand.full_name, since)
     stats = pr_stats(pulls, commits, now)
+    stats.slowed = slowed(stats, cfg["health"])
     result.head_sha = commits[0].get("sha") if commits else None
     result.stats = stats
     reason = gate_activity(stats, activity_thresholds(cfg, cand))
@@ -155,7 +156,7 @@ def evaluate(
     tree, _truncated = gh.get_tree(cand.full_name, meta.get("default_branch") or "HEAD")
     readme = gh.get_readme(cand.full_name)
     result.classification = classify(meta, now=now, api_types=types, min_confidence=cfg["classify"]["min_confidence"], prior=cand.prior, tree=tree, readme=readme, issues=cand.issues)
-    result.health = health_score(stats, has_contributing(tree))
+    result.health = health_score(stats, has_contributing(tree), cfg["health"])
     result.definition_paths = [f"{t.key}: {f.path}" for t in types for f in t.find_definitions(tree)[:3]]
     result.tree, result.readme = tree, readme
     return result

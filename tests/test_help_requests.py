@@ -339,3 +339,33 @@ def test_eval_claims_finds_every_real_claim_and_measures_the_flagged_prs():
 
     measured = claims_eval.measure_flagged_prs(Unchanged(), data)
     assert len(measured) == 14 and "PRs that fix a measured gap: 0 of 14" in claims_eval.format_flagged_prs(measured)
+
+
+def test_a_request_someone_has_taken_doesnt_count_and_says_why():
+    # chatvector-ai #700 in the contribution skill's trial (19 Nov): listed as a help request while
+    # assigned to a collaborator and waiting on three other issues.
+    asks = {**issue(700, "API contract wording"), "help": {"verdict": "this_work", "verified": True}}
+    assert help_requests.counts(asks) and not help_requests.taken(asks)
+    assigned, waiting = {**asks, "assigned": True}, {**asks, "waits_on": ["673", "680"]}
+    for held in (assigned, waiting):
+        assert not help_requests.counts(held) and help_requests.taken(held) and not help_requests.due(held, DENY)
+    assert not help_requests.taken({**assigned, "help": {"verdict": "not_api_docs", "verified": True}})  # not this work anyway
+    assert help_requests.waits_on("Blocked by #673. Depends on #680 and dependent on #691; see #12.") == ["673", "680", "691"]
+    d = details_with([assigned], kind="elsewhere", check_manually=["Project website: app.example"], findings=())
+    assert help_requests.effects(d, HEALTH)[1] == "its docs may be elsewhere, and its help request is assigned to someone or waits on other issues"
+
+    class Issues:
+        def get_issue(self, name, number):
+            return {"title": "API contract wording", "state": "open", "updated_at": "2026-11-01T00:00:00Z",
+                    "assignees": [{"login": "someone"}], "body": "Waiting on #673 (P6-W1-05)."}  # fmt: skip
+
+    fetched = issue(700, "API contract wording")
+    assert help_requests.fetch_text(Issues(), "org/app", fetched) and fetched["assigned"] and fetched["waits_on"] == ["673"]
+
+
+def test_cards_list_the_requests_someone_has_taken(now):
+    from docscout.hosted.picks import pick
+
+    asks = {**issue(700, "API contract wording"), "help": {"verdict": "this_work", "verified": True}, "assigned": True}
+    card = pick(StoredFinding("org/app", 60, details_with([asks]), 1), 1, now)
+    assert card["issues"] == [] and card["taken"] == [{"title": "#700 API contract wording", "url": "https://github.com/org/app/issues/700", "why": "is assigned to someone"}]

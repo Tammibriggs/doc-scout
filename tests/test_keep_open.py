@@ -43,8 +43,8 @@ def node(name, *, docs="d1", archived=False, pushed_days=1, prs=(0, None), issue
     """What the look's GraphQL answer says about one repo."""
     n = {"nameWithOwner": name, "isArchived": archived, "pushedAt": iso(pushed_days), "defaultBranchRef": {"target": {"oid": "h" * 40}},
          "pullRequests": {"totalCount": prs[0], "nodes": [{"updatedAt": prs[1]}] if prs[1] else []}, "docs": {"oid": docs}}  # fmt: skip
-    for number, (state, updated, comments) in (issues or {}).items():
-        n[f"i{number}"] = {"state": state, "updatedAt": updated, "comments": {"totalCount": comments}}
+    for number, (state, updated, comments, *assignees) in (issues or {}).items():
+        n[f"i{number}"] = {"state": state, "updatedAt": updated, "comments": {"totalCount": comments}, "assignees": {"totalCount": (assignees or [0])[0]}}
     return n
 
 
@@ -299,3 +299,71 @@ def test_a_dry_run_names_its_own_database_everywhere(monkeypatch):
     assert atlas_database() == "docscout"
     monkeypatch.setenv("DOCSCOUT_ATLAS_DATABASE", "docscout_dryrun")
     assert atlas_database() == "docscout_dryrun"  # read by the job, the commands it starts and the website
+
+
+# ---------------------------------------------------------------------- M8 step 8b: prospects and misreads
+
+
+def test_a_project_that_has_slowed_is_scored_lower_and_its_card_says_why(cfg, store, now, monkeypatch):
+    from docscout.find.github import CommitList
+
+    class Counting(Looking):  # the health check's commit request also counts the last 4 and 26 weeks
+        def list_commits(self, name, since):
+            commits = CommitList(super().list_commits(name, since))
+            commits.weeks4, commits.weeks26 = (2, 150) if name.endswith("-slow") else (40, 260)
+            return commits
+
+    reported(cfg, store, now, monkeypatch, "org/spec-app", "org/spec-app-slow")
+    step(Counting(), store, cfg, now + timedelta(hours=6))
+    busy, slow = (store.latest_finding(n).details for n in ("org/spec-app", "org/spec-app-slow"))
+    assert busy["stats"]["slowed"] is None and slow["stats"]["slowed"].startswith("Slowing down: 2 commits in the last 4 weeks, about 27 every 4 weeks")
+    assert slow["score"]["health"] == round(busy["score"]["health"] * 0.5, 3) and slow["score"]["total"] < busy["score"]["total"]
+    card = {p["full_name"]: p for p in open_picks(store, now + timedelta(hours=6))}["org/spec-app-slow"]
+    assert card["slowed"] == slow["stats"]["slowed"] and card["rank"] == 2
+
+
+def test_a_much_bigger_project_with_the_same_name_is_found_once_and_shown(cfg, store, now, monkeypatch):
+    class Named(Looking):
+        searches = 0
+
+        def search_repos(self, query, *, page=1, per_page=100, sort="updated"):
+            Named.searches += 1
+            assert query == "spec-app in:name" and sort == "stars"
+            return 3, [{"full_name": "big/spec-app", "name": "spec-app", "stargazers_count": 12500, "fork": False},
+                       {"full_name": "small/spec-app", "name": "spec-app", "stargazers_count": 900, "fork": False},  # not much bigger
+                       {"full_name": "x/spec-app-plus", "name": "spec-app-plus", "stargazers_count": 90000}]  # another name
+
+    reported(cfg, store, now, monkeypatch, "org/spec-app")
+    step(Named(), store, cfg, now + timedelta(hours=6))
+    d = store.latest_finding("org/spec-app").details
+    assert d["name_clash"]["repos"] == [{"full_name": "big/spec-app", "stars": 12500}] and Named.searches == 1
+    step(Named({"org/spec-app": node("org/spec-app", docs="d2")}), store, cfg, now + timedelta(days=2))  # re-checked: no new search
+    assert Named.searches == 1
+    card = open_picks(store, now + timedelta(days=2))[0]
+    assert card["name_clash"] == [{"full_name": "big/spec-app", "url": "https://github.com/big/spec-app", "stars": 12500}]
+
+
+def test_a_help_request_assigned_since_the_last_look_stops_counting(cfg, store, now):
+    asks = {**issue(12, "Document the endpoints"), "help": {"verdict": "this_work", "verified": True, "signature": "x"}}
+    save(store, now, "org/spec-app-help", details_with([asks]))
+    f = store.latest_finding("org/spec-app-help")
+    store.set_review(f.finding_id, "accepted", f.score, f.details)
+    store.set_status("org/spec-app-help", "reported", now)
+    step(Looking({"org/spec-app-help": node("org/spec-app-help", issues={12: ("OPEN", iso(2), 3, 1)})}), store, cfg, now + timedelta(hours=1))
+    d = store.latest_finding("org/spec-app-help").details
+    assert d["issues"][0]["assigned"] and d["score"]["issue_bonus"] == 0
+    card = open_picks(store, now + timedelta(hours=1))[0]
+    assert card["issues"] == [] and card["taken"][0]["why"] == "is assigned to someone"
+
+
+def test_a_pick_whose_measured_spec_isnt_the_projects_own_leaves_with_that_reason(cfg, store, now, monkeypatch):
+    # dittofeed in the contribution skill's trial: DocScout measured .tmp/open-api-apps.json.
+    class Temporary(Looking):
+        def get_tree(self, name, ref):
+            return [{"path": ".tmp/open-api-apps.json", "type": "blob", "size": 500}], False
+
+    reported(cfg, store, now, monkeypatch, "org/spec-app")
+    f = store.latest_finding("org/spec-app")
+    store.set_review(f.finding_id, "accepted", f.score, {**f.details, "gap": {**f.details["gap"], "location": ".tmp/open-api-apps.json"}})
+    out = step(Temporary(), store, cfg, now + timedelta(hours=6))
+    assert out.left == [("org/spec-app", "its measured spec isn't the project's own API: it's in a hidden folder")]

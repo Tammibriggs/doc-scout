@@ -265,3 +265,63 @@ def test_implementing_a_specification_does_not_make_a_project_a_tool(now):
             "description": "A production-ready vendor-neutral OCI image registry, based on the OCI Distribution Specification"}  # fmt: skip
     c = classify(meta, now=now, api_types=[RestApi()])
     assert c.project_type != "api_tooling" and not any("tool words" in r for r in c.reasons)
+
+
+# ---------------------------------------------------------------------- M8 step 8b: whose spec, and generated?
+
+
+def test_specs_that_arent_the_projects_own_api_are_skipped():
+    # From the contribution skill's trial (16-19 Nov): a temporary file (dittofeed), a feature's design
+    # contract (OpenELIS, spec-kit) and another project's specs copied in (vibemon's spec/e2b/).
+    bare = (FIXTURES / "specs" / "bare.yaml").read_bytes()
+    temporary, contract = ".tmp/open-api-apps.json", "specs/OGC-284-barcode/contracts/barcode.openapi.yml"
+    vendored, own = "spec/e2b/infra/spec/openapi.yml", "api/openapi.yaml"
+    tree = [blob(temporary), blob(contract), blob(vendored), blob("spec/e2b/SOURCES.md"), blob(own)]
+    gh = FakeGitHub({temporary: bare, contract: bare, vendored: bare, own: bare})
+    assert RestApi().spec_files(tree) == ([OwnedFile(own, 1000)], [])
+    assert RestApi().analyze(ctx(gh, tree)).location == own and gh.fetched == [own]
+    api = RestApi()
+    assert api.excluded_reason(temporary, tree) == "it's in a hidden folder"
+    assert api.excluded_reason(contract, tree) == "it's a feature's design contract"
+    assert api.excluded_reason(vendored, tree) == "it's another project's spec, copied into the repo"
+    assert api.excluded_reason(own, tree) is None
+    assert api.excluded_reason("spec/openapi.yml", [blob("SOURCES.md"), blob("spec/openapi.yml")]) is None  # a note at the root says nothing
+
+
+def test_a_spec_a_script_writes_is_generated():
+    bare = (FIXTURES / "specs" / "bare.yaml").read_bytes()
+    # In or below the spec's folder, by name alone: neuronpedia, openreader and gaia (19 Nov).
+    for script in ("apps/graph/dump_openapi.py", "apps/graph/scripts/generate-openapi.ts", "apps/graph/agent/export_openapi.py"):
+        gh = FakeGitHub({"apps/graph/openapi.json": bare})
+        gap = RestApi().analyze(ctx(gh, [blob("apps/graph/openapi.json"), blob(script)]))
+        assert gap.generated and "code annotations" in gap.suggestion and gh.fetched == ["apps/graph/openapi.json"], script
+    # Elsewhere, only when its text names the spec: bull-board writes website/docs/public/openapi.json
+    # from packages/api/scripts/generateOpenApi.ts, through scripts/openapi/artifacts.ts.
+    spec = "website/docs/public/openapi.json"
+    tree = [blob(spec), blob("packages/api/scripts/generateOpenApi.ts"), blob("packages/api/scripts/openapi/artifacts.ts")]
+    files = {spec: bare, "packages/api/scripts/generateOpenApi.ts": b"import { writeArtifacts } from './openapi/artifacts';",
+             "packages/api/scripts/openapi/artifacts.ts": b"export const SPEC_PATH = path.join(REPO_ROOT, 'website/docs/public/openapi.json');"}
+    assert RestApi().analyze(ctx(FakeGitHub(files), tree)).generated
+    files["packages/api/scripts/openapi/artifacts.ts"] = b"export const SPEC_PATH = 'openapi.json';"  # a default name could be any spec
+    assert not RestApi().analyze(ctx(FakeGitHub(files), tree)).generated
+    # A script that generates a client from the spec has another name, and isn't a sign.
+    gh = FakeGitHub({"api/openapi.yaml": bare})
+    assert not RestApi().analyze(ctx(gh, [blob("api/openapi.yaml"), blob("api/generate-openapi-client.sh")])).generated
+
+
+def test_a_spec_with_a_frameworks_default_title_is_generated():
+    from docscout.analyze.apitypes.openapi import score_spec
+
+    bare = (FIXTURES / "specs" / "bare.yaml").read_bytes()
+    assert not score_spec(bare, "openapi.yaml").generated
+    assert score_spec(bare.replace(b"title: Uptime", b"title: FastAPI"), "openapi.yaml").generated  # neuronpedia's apps/graph/openapi.json
+
+
+def test_design_contracts_and_contributor_guides_arent_read_as_api_docs():
+    # OpenELIS's design contracts also come as Markdown, and dittofeed's guide for contributors
+    # explains how to update the API reference (M8, 19 Nov).
+    page = (FIXTURES / "readmes" / "thin.md").read_bytes()
+    contract, guide, real = "specs/479-reporting-mvp/contracts/export-api.md", "packages/docs/contributing/updating-api-docs.mdx", "docs/api.md"
+    gh = FakeGitHub({contract: page, guide: page, real: page})
+    gap = RestApi().analyze(ctx(gh, [blob(contract), blob(guide), blob(real)]))
+    assert gap.kind == "prose" and gap.location == real and gh.fetched == [real]

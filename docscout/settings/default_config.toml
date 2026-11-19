@@ -53,6 +53,12 @@ issue_lookback_days = 60        # help requests updated within this many days
 pushed_within_days = 60
 min_human_committers_90d = 2
 min_outsider_merged_prs_180d = 1
+# A project that's slowing down (M8): at most slowed_commits_4w commits on its default branch in
+# the last 4 weeks, or the last 4 weeks at most slowed_pace_share of its pace in the 22 weeks
+# before. Its health score is multiplied by slowed_health_factor, and its card says why.
+slowed_commits_4w = 5
+slowed_pace_share = 0.25
+slowed_health_factor = 0.5
 
 [health.help_requested]
 # Looser activity check for repos where a maintainer labeled a docs issue "help wanted" or

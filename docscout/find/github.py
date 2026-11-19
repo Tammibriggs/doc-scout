@@ -18,6 +18,7 @@ import logging
 import time
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -81,14 +82,28 @@ query($login: String!) {
   }
 }"""
 
+# The commits of the last 90 days, and how many the default branch had in the last 4 and 26 weeks
+# (M8: is the project slowing down?), in the request the health check already makes.
 _COMMITS_QUERY = """
-query($owner: String!, $name: String!, $since: GitTimestamp!) {
+query($owner: String!, $name: String!, $since: GitTimestamp!, $since4: GitTimestamp!, $since26: GitTimestamp!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef {
-      target { ... on Commit { history(first: 100, since: $since) { nodes { oid author { email user { login } } } } } }
+      target { ... on Commit {
+        history(first: 100, since: $since) { nodes { oid author { email user { login } } } }
+        weeks4: history(since: $since4) { totalCount }
+        weeks26: history(since: $since26) { totalCount }
+      } }
     }
   }
 }"""
+
+
+class CommitList(list):  # type: ignore[type-arg]
+    """Commits, newest first, plus how many the default branch had in the last 4 and 26 weeks.
+    The counts are None when unknown: without a token, the REST list has none."""
+
+    weeks4: int | None = None
+    weeks26: int | None = None
 
 # Minimum seconds between calls, per resource, so searches never hit the per-minute cap.
 _PACE_WITH_TOKEN = {"search": 2.1, "code_search": 6.5}
@@ -462,21 +477,28 @@ class GitHub:
             retry_not_found=True,
         )
 
-    def list_commits(self, full_name: str, since_iso: str) -> list[dict]:
-        """Commits on the default branch since a time, newest first (fields as in the REST API)."""
+    def list_commits(self, full_name: str, since_iso: str) -> CommitList:
+        """Commits on the default branch since a time, newest first (fields as in the REST API),
+        with the commit counts of the last 4 and 26 weeks when there's a token."""
         if self.has_token:
             owner, name = full_name.split("/", 1)
-            data = self.graphql(_COMMITS_QUERY, {"owner": owner, "name": name, "since": since_iso}, retry_not_found=True)
+            now = datetime.fromtimestamp(self._clock(), timezone.utc)
+            weeks_ago = lambda n: (now - timedelta(weeks=n)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+            variables = {"owner": owner, "name": name, "since": since_iso, "since4": weeks_ago(4), "since26": weeks_ago(26)}
+            data = self.graphql(_COMMITS_QUERY, variables, retry_not_found=True)
             branch = (data.get("repository") or {}).get("defaultBranchRef")
             if not branch:  # empty repository
-                return []
-            nodes = ((branch.get("target") or {}).get("history") or {}).get("nodes") or []
-            return [_commit_as_rest(node) for node in nodes if node]
+                return CommitList()
+            target = branch.get("target") or {}
+            commits = CommitList(_commit_as_rest(node) for node in (target.get("history") or {}).get("nodes") or [] if node)
+            commits.weeks4 = (target.get("weeks4") or {}).get("totalCount")
+            commits.weeks26 = (target.get("weeks26") or {}).get("totalCount")
+            return commits
         try:
-            return self.get_json(f"/repos/{full_name}/commits", params={"since": since_iso, "per_page": 100}, retry_not_found=True)
+            return CommitList(self.get_json(f"/repos/{full_name}/commits", params={"since": since_iso, "per_page": 100}, retry_not_found=True))
         except GitHubError as exc:
             if exc.status == 409:  # empty repository
-                return []
+                return CommitList()
             raise
 
     def download_tarball(self, full_name: str, ref: str = "HEAD") -> bytes:

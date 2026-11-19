@@ -149,9 +149,19 @@ def parse_spec(content: bytes | str) -> dict[str, Any] | None:
     return data
 
 
-def is_generated(content: bytes | str, path: str = "") -> bool:
+def is_generated(content: bytes | str, path: str = "", doc: dict[str, Any] | None = None) -> bool:
     head = content[:2048].decode("utf-8", "replace") if isinstance(content, bytes) else content[:2048]
-    return bool(GENERATED_HEADER.search(head) or GENERATED_DIRS.search(path))
+    return bool(GENERATED_HEADER.search(head) or GENERATED_DIRS.search(path) or (doc is not None and framework_default(doc)))
+
+
+# A framework that writes the spec from the code leaves its default title when the project sets
+# none: neuronpedia's apps/graph/openapi.json is titled "FastAPI" (M8, 19 Nov).
+_DEFAULT_TITLES = {"fastapi"}
+
+
+def framework_default(doc: dict[str, Any]) -> bool:
+    info = doc.get("info") if isinstance(doc.get("info"), dict) else {}
+    return str(info.get("title") or "").strip().lower() in _DEFAULT_TITLES
 
 
 class _Fields:
@@ -285,7 +295,7 @@ def score_spec(content: bytes | str, path: str = "") -> SpecReport | None:
     undescribed = sorted(key for key, ok in fields.described.items() if not ok)
     undescribed_set = set(undescribed)
     failing["fields"] = [label for label in labels if op_fields.get(label, set()) & undescribed_set]
-    report = SpecReport(version=version, operations=total, gap=0.0, generated=is_generated(content, path),
+    report = SpecReport(version=version, operations=total, gap=0.0, generated=is_generated(content, path, doc),
                         failing={k: list(v) for k, v in failing.items()}, undescribed_fields=undescribed, fields=len(fields.described),
                         labels=labels, field_keys=sorted(fields.described))  # fmt: skip
     for check, weight in OPERATION_WEIGHTS.items():

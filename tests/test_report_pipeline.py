@@ -197,6 +197,10 @@ class RunGitHub(FakeGitHub):
     def get_issue(self, name, number):
         return {"number": number, "state": "open", "body": "The endpoints need descriptions and examples.", "updated_at": "2026-10-10T00:00:00Z"}
 
+    def search_repos(self, query, *, page=1, per_page=100, sort="updated"):  # the name-clash check (M8)
+        self.used.append("search_repos")
+        return 0, []
+
 
 def fake_sources(*names):
     def source(name, gh, cfg, rng, today, api_types, policy=None, **kwargs):
@@ -437,3 +441,23 @@ def test_docs_that_may_live_elsewhere_are_reported_only_when_maintainers_asked(c
     result = pipeline.run(WithWebsite(), cfg, store, now, limit=10, sources=["help_requested"])
     assert [f.full_name for f in result.findings] == ["org/withsite-help"]
     assert result.findings[0].details["gap"]["check_manually"]
+
+
+def test_requirements_stated_as_absent_and_tools_named_in_passing_arent_requirements():
+    from docscout.analyze.checks import find_requirements
+
+    # From the contribution skill's trial (16-19 Nov): vibemon, cocoon, chatvector-ai and sortie.
+    assert find_requirements("This project does not currently require a Contributor License Agreement or Developer Certificate of Origin sign-off.", "CONTRIBUTING.md") == []
+    assert find_requirements("There is no contributor license agreement to sign.", "CONTRIBUTING.md") == []
+    assert find_requirements("- **Open-source contributors** interested in retrieval systems, embeddings, and LLM orchestration", "README") == []
+    assert find_requirements("| 3. AI access | Anthropic API key, Claude subscription token or OpenAI API key – rejected keys block the step |", "README") == []
+    assert find_requirements("You do not need access to Jira, GitHub, or Claude to contribute.", "CONTRIBUTING.md") == []
+    # Still requirements: a condition, a signature, a double negative, and real AI policies.
+    for sentence in ("We do not merge PRs unless you sign the CLA.", "If you have not signed the CLA yet, the bot will ask you.",
+                 "We can't accept contributions without a signed CLA.", "All contributors must sign the Contributor License Agreement."):
+        assert find_requirements(sentence, "CONTRIBUTING.md")[0].startswith("CLA required"), sentence
+    for sentence in ("Please disclose any use of AI tools in your pull request.", "PRs written with Copilot or ChatGPT will be closed.",
+                 "AI-assisted contributions are welcome."):
+        assert find_requirements(sentence, "CONTRIBUTING.md")[0].startswith("AI-contribution policy"), sentence
+    assert find_requirements("AI-generated pull requests aren't accepted.", "README")[0].startswith("AI-contribution policy")
+    assert find_requirements("PRs written with Copilot will be closed.", "README") == []  # a tool's name counts only in CONTRIBUTING

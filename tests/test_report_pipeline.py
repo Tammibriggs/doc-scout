@@ -201,6 +201,10 @@ class RunGitHub(FakeGitHub):
         self.used.append("search_repos")
         return 0, []
 
+    def graphql(self, query, variables):  # M8's evidence searches: nothing found
+        self.used.append("graphql")
+        return {"search": {"issueCount": 0, "discussionCount": 0, "nodes": []}}
+
 
 def fake_sources(*names):
     def source(name, gh, cfg, rng, today, api_types, policy=None, **kwargs):

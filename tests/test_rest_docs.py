@@ -325,3 +325,13 @@ def test_design_contracts_and_contributor_guides_arent_read_as_api_docs():
     gh = FakeGitHub({contract: page, guide: page, real: page})
     gap = RestApi().analyze(ctx(gh, [blob(contract), blob(guide), blob(real)]))
     assert gap.kind == "prose" and gap.location == real and gh.fetched == [real]
+
+
+def test_a_folder_named_vendor_isnt_a_note_that_files_were_copied_in():
+    # hydrodactyl, 19 Nov: its public/vendor/ and resources/views/vendor/ folders made its own
+    # public/docs/openapi.yaml count as another project's spec on the first live run.
+    tree = [{"path": "public/vendor", "type": "tree"}, {"path": "app/Services/Marketplace/Sources", "type": "tree"},
+            blob("public/vendor/app.js"), blob("public/docs/openapi.yaml")]  # fmt: skip
+    assert RestApi().excluded_reason("public/docs/openapi.yaml", tree) is None
+    assert RestApi().spec_files(tree) == ([OwnedFile("public/docs/openapi.yaml", 1000)], [])
+    assert RestApi().excluded_reason("spec/e2b/openapi.yml", [blob("spec/e2b/SOURCES.md"), blob("spec/e2b/openapi.yml")])  # a note file still counts

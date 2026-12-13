@@ -32,7 +32,8 @@ from docscout.analyze.gaps import effort_label
 from docscout.analyze.scoring import opportunity_score
 from docscout.analyze.tree import has_contributing
 from docscout.find.github import GitHub, GitHubError
-from docscout.find.health import gate_activity, gate_metadata, health_score, parse_time, pr_stats, slowed
+from docscout.analyze import user_evidence
+from docscout.find.health import gate_activity, gate_metadata, health_score, maintainers, parse_time, pr_stats, slowed
 from docscout.find.prospects import clash_due, name_clashes
 from docscout.llm import LLMClient, LLMError, LLMUnavailable, memory
 from docscout.llm import claims as claims_mod
@@ -144,8 +145,15 @@ def recheck(gh: GitHub, cfg: Config, finding: StoredFinding, now: datetime, api_
             return f"docs mostly fixed: only {gap.effort_units} operations or endpoints still need work, of {before}", {}
         return f"too small: only {gap.effort_units} operations or endpoints need work (the cutoff is {min_units})", {}
     clash = name_clashes(gh, name, int(repo.get("stargazers_count") or 0)) if clash_due(d, now) else None
+    evidence = None
+    if (cfg.values.get("evidence") or {}).get("collect"):  # M8 step 8c: stored, not shown yet
+        try:
+            evidence = user_evidence.collect(gh, name, maintainers(pulls), bool(repo.get("has_discussions")), d.get("evidence"), now,
+                                             int(cfg["evidence"]["max_threads"]))  # fmt: skip
+        except GitHubError as exc:  # the earlier evidence stays, and the next re-check tries again
+            log.info("couldn't look for evidence at %s: %s", name, exc)
     return None, {"gap": gap, "stats": stats, "health": health_score(stats, has_contributing(tree or []), cfg["health"]), "head": head, "repo": repo,
-                  "counted": counted, "name_clash": clash}  # fmt: skip
+                  "counted": counted, "name_clash": clash, "evidence": evidence}  # fmt: skip
 
 
 def apply_recheck(d: dict[str, Any], result: dict[str, Any], cfg: Config, now: datetime) -> tuple[float, bool]:
@@ -166,6 +174,8 @@ def apply_recheck(d: dict[str, Any], result: dict[str, Any], cfg: Config, now: d
     d["history"] = (list(d.get("history") or []) + [{"date": now.isoformat(timespec="seconds"), "work": gap.effort_units, "score": round(score.total, 1)}])[-10:]
     if result.get("name_clash") is not None:  # None: not due, or GitHub couldn't answer
         d["name_clash"] = {"checked": now.isoformat(timespec="seconds"), "repos": result["name_clash"]}
+    if result.get("evidence") is not None:
+        d["evidence"] = result["evidence"]
     moved = bool(old) and gap.effort_units is not None and abs(gap.effort_units - old) / old >= REWRITE_SHARE
     return score.total, moved
 

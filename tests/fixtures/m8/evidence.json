@@ -1,0 +1,45 @@
+{
+  "about": "The contribution skill's first real trial (16-19 Nov 2026): 23 DocScout picks checked by hand for issues that show the current docs cost users something (docs/PLAN.md section 23, step 8a). The verdicts Gemma's question and the verdict rule are measured against in step 8d. No usernames.",
+  "verdicts": {
+    "strong": "issues that count (a fact the reference should hold answers them, the feature worked as designed, the reference lacked the fact then and still does, and there was a visible cost) plus a second sign",
+    "met": "users asked, but the maintainers have since met the demand: history, not evidence",
+    "none": "no current evidence"
+  },
+  "signs": {
+    "second_issue": "a second counting issue from someone else",
+    "invited_pr": "a maintainer invited a pull request for the work",
+    "docs_label": "someone else added a docs or question label",
+    "pointed_to_docs": "a reply pointed to the docs, the source or the Swagger page",
+    "asked_in_docs": "the asker looked in the docs, or asked for the fact to be added there",
+    "outside_docs_fix": "an outside contributor's docs fix merged in the last year"
+  },
+  "projects": [
+    {"repo": "Forceu/Gokapi", "verdict": "strong", "issues": [411, 241], "signs": ["invited_pr", "second_issue"], "work": "examples",
+     "note": "The measured headline is error responses, but users needed workflow examples. #411: a user lost 1-2 hours scripting uploads to a file request; the owner offered on 8 Nov to add examples if someone opens a pull request. #241: chunked uploads. The published docs have 3 basic curl examples."},
+    {"repo": "ampache/ampache", "verdict": "strong", "issues": [3935], "history": [4157, 4019, 3620], "signs": ["asked_in_docs"], "work": "descriptions",
+     "note": "#3935 asks whether stream or download counts a play, which the asker wanted in the API specification. The answer went into the Markdown docs, not the v8 spec (docs/openapi.json, 282 of 1,062 parameters undescribed, stats among them). DocScout measures the older docs/openapi-6.json. #4157, #4019 and #3620 were fixed in Markdown."},
+    {"repo": "OpnForm/OpnForm", "verdict": "strong", "issues": [954], "history": [921, 944, 871], "signs": ["outside_docs_fix"], "work": "descriptions",
+     "note": "#954, filed as a bug: Submission.data is keyed by field IDs; a collaborator answered that it's intended, and the spec still doesn't say so. #921, #944 and #871 were docs mismatches fixed the same day. Pull request #1314, an outside fix to a wrong documented URL, was merged with thanks."},
+    {"repo": "donetick/donetick", "verdict": "strong", "issues": [621, 628], "signs": ["second_issue", "pointed_to_docs", "docs_label"], "work": "page",
+     "note": "The published 'Using the API' page (donetick/docs) covers only the old /eapi and says it's incomplete. The reworked /api/v1 is only in the in-app Swagger behind serve_swagger, and replies point users there and to the source. The Access Token page says the header is `secret`; the code reads `secretkey`."},
+    {"repo": "felixmosh/bull-board", "verdict": "met", "issues": [806, 759], "note": "Followed by a generated API reference in Sep 2026."},
+    {"repo": "Quenary/tugtainer", "verdict": "met", "issues": [87, 203], "note": "#87's widget need was met by public endpoints, and #203 was answered with a config."},
+    {"repo": "nilsteampassnet/TeamPass", "verdict": "met", "issues": [5013], "note": "The current API page is thorough; the confusion over the old read/... endpoints dates from the old docs site."},
+    {"repo": "dagucloud/dagu", "verdict": "met", "issues": [2349], "note": "A docs page that was restored."},
+    {"repo": "TU-Wien-dataLAB/aqueduct", "verdict": "none", "note": "Its issues come from the team, and its endpoint pages already have examples."},
+    {"repo": "regnull/openbot", "verdict": "none", "note": "Stalling: 5 commits in 4 weeks, nearly all by one person, and two much bigger projects share its name."},
+    {"repo": "chatvector-ai/chatvector-ai", "verdict": "none", "note": "The team is rewriting the reference itself."},
+    {"repo": "amd/gaia", "verdict": "none", "rejected": [4255], "note": "Its guide covers the API, and #4255 was fixed the next day."},
+    {"repo": "hijohnnylin/neuronpedia", "verdict": "none", "note": "The measured spec is an internal service's."},
+    {"repo": "dittofeed/dittofeed", "verdict": "none", "note": "A paid-edition feature, and a worker bug."},
+    {"repo": "eu-digital-identity-wallet/eudi-srv-verifier-endpoint", "verdict": "none", "note": "Fixed in 2024."},
+    {"repo": "yusing/godoxy", "verdict": "none", "rejected": [213], "note": "A single question, #213."},
+    {"repo": "zone-eu/wildduck", "verdict": "none", "rejected": [674], "note": "#674 is from 2024."},
+    {"repo": "svix/svix-webhooks", "verdict": "none", "rejected": [868], "note": "#868 depends on a product decision."},
+    {"repo": "bareos/bareos", "verdict": "none", "note": "Fixed by a pull request."},
+    {"repo": "owntracks/recorder", "verdict": "none", "note": "Bugs or internal planning."},
+    {"repo": "0x2E/fusion", "verdict": "none", "note": "Bugs or internal planning."},
+    {"repo": "nextcloud/forms", "verdict": "none", "note": "Bugs or internal planning."},
+    {"repo": "openfoodfoundation/openfoodnetwork", "verdict": "none", "note": "Bugs or internal planning."}
+  ]
+}

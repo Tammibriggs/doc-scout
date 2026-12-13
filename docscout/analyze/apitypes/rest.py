@@ -99,9 +99,14 @@ MAX_GENERATOR_READS = 3
 
 
 def vendored_dirs(tree: list[dict]) -> set[str]:
-    """Folders (not the root) holding a note that their files come from another project."""
+    """Folders (not the root) holding a note file that says their files come from another project.
+    Only files count: a folder named vendor or Sources isn't a note. On the first live run (19 Nov),
+    hydrodactyl's public/vendor/ folder made its own public/docs/openapi.yaml (212 operations) count
+    as copied in, and the pick left the list."""
     found = set()
     for entry in tree:
+        if entry.get("type", "blob") != "blob":
+            continue
         folder, _, name = entry.get("path", "").rpartition("/")
         if folder and _VENDORED_NOTE.match(name):
             found.add(folder)

@@ -25,11 +25,20 @@ def parse_time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def _is_bot_login(login: str | None) -> bool:
+def is_bot_login(login: str | None) -> bool:
     if not login:
         return False
     login = login.lower()
     return login.endswith("[bot]") or login in BOT_NAMES or bool(_BOT_LIKE.search(login))
+
+
+_is_bot_login = is_bot_login
+
+
+def maintainers(closed_pulls: list[dict[str, Any]]) -> set[str]:
+    """Whoever merged a PR here, lowercase: a maintainer, whatever GitHub's association says.
+    GitHub shows maintainers whose org membership is private as CONTRIBUTOR (zowe, 17 Oct)."""
+    return {str((pr.get("merged_by") or {}).get("login") or "").lower() for pr in closed_pulls} - {""}
 
 
 def star_range_reason(stars: int, ranges: list) -> str | None:
@@ -91,7 +100,7 @@ def pr_stats(closed_pulls: list[dict[str, Any]], commits: list[dict[str, Any]], 
     # GitHub shows maintainers whose org membership is private as CONTRIBUTOR: zowe/api-layer's
     # "63 outside PRs" (17 Oct) were nearly all by the 7 people who merge its PRs. Whoever merged
     # a PR here is a maintainer, whatever the association says. (REST lists lack merged_by.)
-    mergers = {str((pr.get("merged_by") or {}).get("login") or "").lower() for pr in closed_pulls} - {""}
+    mergers = maintainers(closed_pulls)
     for pr in closed_pulls:
         user = pr.get("user") or {}
         if user.get("type") != "User" or _is_bot_login(user.get("login")):

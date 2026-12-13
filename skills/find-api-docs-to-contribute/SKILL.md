@@ -44,6 +44,7 @@ Ask what kind of work they want. If they don't say, include every kind, and labe
   Otherwise use `curl` with `-H "Authorization: Bearer $GITHUB_TOKEN"`. Without a token GitHub allows only 60 requests an hour, which isn't enough; ask the user for one (a fine-grained token with public read-only access is enough). Never print or save the token. Each shell command may start fresh, so load the token in every command that calls GitHub.
 - The search API allows 30 requests a minute, but issue search hits GitHub's secondary rate limits (403) well before that. Space your searches out, and pause when you get a 403.
 - Issue search through the REST API needs `is:issue` or `is:pull-request` in the query, and takes at most five AND, OR or NOT operators. Code search needs a token.
+- **Many repositories at once:** one issue search can cover about 40 repositories with `repo:` qualifiers, which don't count toward the five operators. Results include each issue's body, so filter them locally rather than opening each issue. In testing, about 100 searches covered 310 projects.
 - For one project's issues, pull requests and commits, query that repository through GraphQL instead of searching, asking only for the fields you need. REST lists are large (about 19 KB per pull request).
 - You may read a project's own homepage, docs site and GitHub wiki.
 - Save notes in the current folder as you go, so the work can continue if it's interrupted.
@@ -137,10 +138,11 @@ Put one keyword in each query; `(openapi OR swagger) in:title` returns tens of t
   - docs links in the README, but only addresses that belong to the project or its owner (badges, package registries and a framework's docs don't count);
   - a separate docs or website repo, but only one about this project (not another product from the same owner);
   - the GitHub wiki;
+  - an API reference on the owner's developer site, built from the repo's spec or the files it's generated from (in testing, one was built from `.proto` comments);
   - whether the app serves Swagger UI, ReDoc or `openapi.json` when it runs.
 
   If the docs live somewhere you can't read, say "check manually". **Never recommend a project only because you found no docs:** in testing, such a pick had its API docs in a GitHub wiki.
-- **Measure what readers see.** If the published API page isn't built from the spec in the repo (a hand-written page while the spec sits unused), the page is the docs readers use: measure it, and mention the spec as a separate fix. When a hand-written guide already says what the spec lacks (request examples, what an operation does, a parameter's units), the spec's gap costs readers less: say what the guide covers, and count as missing for readers only what neither has. In testing, guides already covered what four projects' specs lacked.
+- **Measure what readers see.** If the published API page isn't built from the spec in the repo (a hand-written page while the spec sits unused), the page is the docs readers use: measure it, and mention the spec as a separate fix. When a hand-written guide already says what the spec lacks (request examples, what an operation does, a parameter's units), the spec's gap costs readers less: say what the guide covers, and count as missing for readers only what neither has. In testing, guides already covered what four projects' specs lacked. When the page readers use isn't built from the repo, say where its source lives and whether it takes outside contributions, since a fix to the repo's spec won't reach its readers. In testing, users' issues cited a hand-written page on the company's docs site, while the repo's own spec wasn't published anywhere.
 - **Too small:** skip a project when fewer than 5 operations or endpoints need work. One undocumented endpoint is a quick fix, not a project to contribute to.
 - An open issue from a maintainer about the API docs is the strongest gap evidence. Link it.
 

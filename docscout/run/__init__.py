@@ -1,1 +1,1 @@
-"""Running DocScout: the pipeline, daily runs and their schedule, the database and the report."""
+"""Running DocScout: the pipeline, the website's look at its listed picks, the database, the lock, the report and ``docscout status``."""

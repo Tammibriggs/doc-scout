@@ -443,4 +443,4 @@ def _review_notes(summary: RunSummary, review: ReviewOutcome, cfg: Config) -> No
         summary.notes.append(f"{label} couldn't review projects this time: {review.skipped}")
     if review.waiting:
         plural = "s are" if review.waiting != 1 else " is"
-        summary.notes.append(f"{review.waiting} project{plural} waiting for {label}'s review; they'll be reviewed at a later check.")
+        summary.notes.append(f"{review.waiting} project{plural} waiting for {label}'s review; a later run reviews them.")

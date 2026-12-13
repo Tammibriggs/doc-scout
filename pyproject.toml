@@ -24,9 +24,6 @@ hosted = ["starlette>=1.8", "jinja2>=3.1", "uvicorn>=0.54", "pymongo>=4.19"]
 [project.scripts]
 docscout = "docscout.cli:main"
 
-[project.gui-scripts]
-docscout-bg = "docscout.cli:main_bg"
-
 [tool.setuptools.packages.find]
 include = ["docscout*"]
 

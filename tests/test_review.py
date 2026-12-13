@@ -5,11 +5,10 @@ from datetime import timedelta
 
 import pytest
 from conftest import iso
-from test_daily import Clock, Notifications, run_if_due
 from test_report_pipeline import RunGitHub, fake_sources
 
 from docscout.analyze import apitypes
-from docscout.run import daily, pipeline
+from docscout.run import pipeline
 from docscout.llm import review
 from docscout.analyze.gaps import Finding, Gap
 from docscout.settings.config import Config, load_defaults
@@ -186,43 +185,6 @@ def test_a_run_whose_reviews_were_skipped_reports_nothing_and_says_why(cfg, stor
     monkeypatch.setattr(memory, "available_bytes", lambda: 8 * 10**9)
     later = pipeline.run(RunGitHub(), cfg, store, now + timedelta(hours=1), limit=0, sources=["repo_search"])
     assert [f.full_name for f in later.findings] == ["org/spec-app"] and later.summary.evaluated == 0
-
-
-# ---------------------------------------------------------------------- the daily schedule
-
-
-def test_held_projects_are_reviewed_at_a_later_check_once_memory_is_free(cfg, store, tmp_path, now, monkeypatch):
-    monkeypatch.setattr(pipeline, "source_candidates", fake_sources("org/spec-app"))
-    monkeypatch.setattr(memory, "available_bytes", lambda: int(1.0e9))
-    notes, clock = Notifications(), Clock(now)
-    run_if_due(cfg, store, tmp_path, clock, notes)
-    assert notes[-1][0] == "DocScout is waiting for Gemma" and "1.0 GB of memory is free" in notes[-1][1]
-
-    clock.advance(minutes=15)  # still not enough memory: no run starts, and nothing is shown
-    run_if_due(cfg, store, tmp_path, clock, notes)
-    assert len(store.recent_runs(5)) == 1 and len(notes) == 2
-    assert "1 projects waiting for Gemma: only 1.0 GB" in daily.last_check(store)[1]
-
-    monkeypatch.setattr(memory, "available_bytes", lambda: 8 * 10**9)
-    clock.advance(minutes=15)
-    run_if_due(cfg, store, tmp_path, clock, notes)
-    assert [n[0] for n in notes[2:]] == ["DocScout is reviewing 1 project with Gemma", "DocScout found 1 new project"]
-    assert notes[2][1] == "Your computer may be slower for about 1 minute."
-    assert store.recent_runs(1)[0]["reviewed"] == 1
-
-
-def test_a_model_blocked_for_two_days_asks_for_attention(cfg, store, tmp_path, now, monkeypatch):
-    monkeypatch.setattr(pipeline, "source_candidates", fake_sources("org/spec-app"))
-    monkeypatch.setattr(memory, "available_bytes", lambda: int(1.0e9))
-    cfg.values["notifications"] = {"run_started": False, "run_finished": False}
-    notes, clock = Notifications(), Clock(now)
-    for _ in range(3):
-        run_if_due(cfg, store, tmp_path, clock, notes)
-        clock.advance(days=1)
-    assert [n for n in notes if n[2]] == [
-        ("DocScout needs attention", "Gemma hasn't been able to review projects for 2 days, so 1 are waiting: "
-         "only 1.0 GB of memory is free and gemma4:e2b needs about 6 GB.", True)
-    ]  # fmt: skip
 
 
 # ---------------------------------------------------------------------- docscout draft

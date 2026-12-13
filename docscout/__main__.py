@@ -1,4 +1,4 @@
-"""``python -m docscout``: what the daily schedule runs."""
+"""``python -m docscout``: the same as the ``docscout`` command."""
 
 import sys
 

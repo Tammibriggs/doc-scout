@@ -29,7 +29,7 @@ definition_filenames = ["openapi.yaml", "openapi.json", "swagger.yaml", "swagger
 issue_keywords = ["openapi", "swagger", "endpoint"]   # added to [discovery] help_requested_keywords
 
 [discovery]
-daily_repo_budget = 60          # repos analyzed per day; `run --limit N` overrides it for one run
+daily_repo_budget = 60          # repos analyzed per run (the name is from the daily schedule, removed 13 Dec 2026); `run --limit N` overrides it
 slices_per_run = 4              # repo-search slices worked on per run; each continues where it stopped
 recheck_after_days = 90
 sources = ["awesome_selfhosted", "repo_search", "help_requested"]   # add "code_search" to enable it
@@ -92,7 +92,7 @@ timeout_seconds = 300
 readme_chars = 1500
 
 [picks]
-# The website keeps every open pick listed and checks it again (M6); the laptop writes daily reports.
+# The website keeps every open pick listed and checks it again (M6); the laptop writes a report at each run.
 keep_open = false
 rechecks_per_run = 40           # re-checks (health, then the docs measured again) in the day's main run
 rechecks_per_look = 20          # in each of the shorter runs between, every 6 hours
@@ -124,10 +124,3 @@ min_effort_units = 5            # gaps covering fewer operations or endpoints ar
 max_items = 10                  # new items per report
 dir = "~/Documents/DocScout/reports"
 still_open_count = 5
-dry_pool_warning_days = 7
-
-[notifications]
-# Desktop notifications for the daily run (`docscout schedule install`). Problems that need
-# you, such as an expired GitHub token or repeated failures, are always shown.
-run_started = true              # "DocScout is checking projects; your computer may be slower for about N minutes"
-run_finished = true             # when it's done: how many new projects, and where the report is

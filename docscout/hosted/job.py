@@ -2,7 +2,7 @@
 
 1. The first run of the day (UTC) that finds the day's main run not done runs ``docscout run``
    with the hosted settings (``DOCSCOUT_CONFIG``, by default ``deploy/render.toml``): Gemma 4 on
-   Google's API, no desktop notifications, and DocScout's memory in MongoDB Atlas collections
+   Google's API and DocScout's memory in MongoDB Atlas collections
    (``[storage] backend = "atlas"``), since a cron job starts on an empty machine each time. If
    it fails, the next run tries again, instead of waiting a day.
 2. The other runs only look at the listed picks and act on what changed (``docscout look``, M6).

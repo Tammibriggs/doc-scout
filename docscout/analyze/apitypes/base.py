@@ -3,7 +3,7 @@
 An API type (REST, and later GraphQL, gRPC, AsyncAPI, ...) supplies only what is
 specific to it: how to find it on GitHub, what its definition files look like, what
 evidence shows a repo exposes it, and how to describe it to the LLM. Discovery, the
-health gate, ranking, reports, scheduling and the LLM backends are shared.
+health gate, ranking, reports and the LLM backends are shared.
 
 Search settings (repo queries, definition filenames, issue keywords) come from the
 type's ``[api_types.<key>]`` config section, so users can tune them without code.

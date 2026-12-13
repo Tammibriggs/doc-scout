@@ -8,7 +8,7 @@ DocScout remembers lives in Atlas:
 - ``repos``: one document per repo checked; ``_id`` is the lowercase owner/name;
 - ``findings``: the docs gaps found, each with its details as an embedded document;
 - ``runs``: one document per run;
-- ``run_state`` and ``sweep``: small facts for the daily schedule, and where each search slice stopped;
+- ``run_state`` and ``sweep``: small facts (the day of the last main run, code search's queue), and where each search slice stopped;
 - ``counters``: the next run and finding numbers.
 
 "The latest finding of each repo" is an aggregation pipeline (sort, group, lookup), so the

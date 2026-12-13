@@ -4,8 +4,9 @@
 - Daily use: ``run`` (find projects and write a report), ``draft`` (a first message to the
   maintainers of a project you picked), ``done`` / ``ignore`` (hide a project from future
   reports), ``score`` (analyze one spec file or repo).
-- Running unattended: ``schedule install`` / ``uninstall`` / ``status``, ``status``, and
-  ``run --if-due``, which the schedule starts every 15 minutes.
+- ``status``: a run in progress, the projects waiting for the model, and the recent runs.
+- Until the next release: ``schedule uninstall`` removes the daily timer that versions before
+  13 Dec 2026 could install, and ``run --if-due``, which that timer starts, does nothing.
 - Stage M0 checks: ``discover``, ``eval``, ``bench-llm``.
 """
 
@@ -13,14 +14,13 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import random
 import signal
 import sys
 from pathlib import Path
 
 from docscout import __version__
-from docscout.settings.config import Config, data_dir, load_config, log_dir, user_config_path
+from docscout.settings.config import Config, data_dir, load_config, user_config_path
 from docscout.errors import ConfigError
 
 log = logging.getLogger("docscout")
@@ -44,31 +44,17 @@ def _cmd_init(cfg: Config, args: argparse.Namespace) -> int:
     print("\nEverything else uses a default. To change languages, project sizes or the model:")
     print('  docscout set --languages "python, go"     (see "Changing other settings" in the README)')
     print("\nNext:")
-    print("  docscout run                 a first report now (about 10 minutes)")
-    print("  docscout schedule install    then it runs every day by itself")
+    print("  docscout run    a first report now (about 10 minutes), and again whenever you want new projects")
     return 0
 
 
 def _cmd_set(cfg: Config, args: argparse.Namespace) -> int:
     from docscout.settings import setup_wizard
-    from docscout.settings.config import save_user_config
 
-    notifications = {
-        key: value == "on"
-        for key, value in (("run_started", args.start_notification), ("run_finished", args.finish_notification))
-        if value is not None
-    }
-    if not profile_overrides(args) and not llm_overrides(args) and not notifications:
+    if not profile_overrides(args) and not llm_overrides(args):
         print('Nothing to change. For example: docscout set --languages "python, go" --sizes small,medium', file=sys.stderr)
         return 2
     path = args.config or user_config_path()
-    if notifications:
-        save_user_config(path, {"notifications": notifications}, header=setup_wizard.CONFIG_HEADER)
-        words = {"run_started": "when the daily run starts", "run_finished": "when it finishes"}
-        for key, on in notifications.items():
-            print(f"Notifications {words[key]}: {'on' if on else 'off'}.")
-        if not profile_overrides(args) and not llm_overrides(args):
-            return 0
     _save_and_show(cfg, setup_wizard.answers_from_config(cfg), path)
     llm = cfg["llm"]
     if llm_overrides(args) and llm["provider"] == "ollama":
@@ -175,7 +161,7 @@ def lock_path() -> Path:
 
 
 def _stop_on_sigterm() -> None:
-    """The schedule stops a run with SIGTERM (e.g. at shutdown): end it like Ctrl+C, keeping its results."""
+    """A shutdown, or Render stopping the website's job, ends a run with SIGTERM: end it like Ctrl+C, keeping its results."""
 
     def handler(signum, frame):
         raise KeyboardInterrupt
@@ -198,20 +184,27 @@ def _cmd_run(cfg: Config, args: argparse.Namespace) -> int:
 
     from docscout.run import lock
 
+    if args.if_due:  # what the daily timer of versions before 13 Dec 2026 starts every 15 minutes
+        print("DocScout no longer runs by itself, so this does nothing. Remove the timer with: docscout schedule uninstall", file=sys.stderr)
+        return 0
     sources = args.sources.split(",") if args.sources else list(cfg["discovery"]["sources"])
     if not cfg.github_token and "code_search" in sources:
         sources.remove("code_search")
     _stop_on_sigterm()
-    if args.if_due:
-        return _run_if_due(cfg, sources)
     limit = int(cfg["discovery"]["daily_repo_budget"]) if args.limit is None else max(0, args.limit)
     store = open_store(cfg)
     try:
         with lock.hold(lock_path()), _github(cfg) as gh:
+            now = utcnow()
+            # Holding the lock, no other run is going on this computer, so a run still marked as
+            # running was cut off. Not on the website: its runs are on separate machines, and its
+            # job goes by a run's age instead (docs/PLAN.md, section 20).
+            if cfg["storage"]["backend"] == "sqlite" and store.close_stale_runs(now):
+                print("An earlier run was cut off; this one carries on from it.", file=sys.stderr)
             print(f"Checking up to {limit} repos...", file=sys.stderr)
-            result = pipeline.run(gh, cfg, store, utcnow(), limit=limit, sources=sources, progress=lambda m: print("  " + m, file=sys.stderr))
+            result = pipeline.run(gh, cfg, store, now, limit=limit, sources=sources, progress=lambda m: print("  " + m, file=sys.stderr))
     except lock.Busy:
-        print("DocScout is already running (probably the daily run). Try again when it's done; `docscout status` shows progress.", file=sys.stderr)
+        print("DocScout is already running. Try again when it's done; `docscout status` shows progress.", file=sys.stderr)
         return 1
     except AuthError:
         print("GitHub rejected the token (it may have expired). Run `docscout init` to add a new one.", file=sys.stderr)
@@ -233,88 +226,32 @@ def _cmd_run(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_if_due(cfg: Config, sources: list[str]) -> int:
-    from docscout.run import daily, notify
-    from docscout.find.github import GitHub
-    from docscout.find.health import utcnow
-
-    store = open_store(cfg)
-    try:
-        return daily.run_if_due(
-            cfg, store, lock_path=lock_path(), github=GitHub, notifier=notify.send, clock=utcnow, sources=sources
-        )
-    finally:
-        store.close()
-
-
-def _schedule_line(cfg: Config, args: argparse.Namespace) -> tuple[list[str], object | None]:
-    from docscout.run import scheduler
-
-    try:
-        sched = scheduler.for_this_os()
-    except scheduler.Unsupported as exc:
-        return [f"Daily runs: {exc}"], None
-    st = sched.status(scheduler.command(args.config))
-    if not st.installed:
-        lines = ["Daily runs: off. Turn them on with: docscout schedule install"]
-    elif st.running:
-        nxt = f" Next check: {st.next_check}." if st.next_check else ""
-        lines = [f"Daily runs: on. Every 15 minutes while you're logged in, DocScout checks whether today's run is due.{nxt}"]
-    else:
-        lines = ["Daily runs: installed, but not running."]
-    return lines + [f"  ⚠️  {p}" for p in st.problems], sched if st.installed else None
-
-
 def _cmd_status(cfg: Config, args: argparse.Namespace) -> int:
-    from docscout.run import daily, lock
     from docscout.find.health import utcnow
+    from docscout.run import lock, old_timer
+    from docscout.run.status import status_report
 
-    lines, sched = _schedule_line(cfg, args)
-    print("\n".join(lines))
+    warnings = []
     if not cfg.github_token:
-        print("  ⚠️  No GitHub token, so runs can't start. Add one with: docscout init")
+        warnings.append("⚠️  No GitHub token, so GitHub allows only 60 requests an hour. Add one with: docscout init")
+    if old_timer.installed():
+        warnings.append("⚠️  The daily timer of an earlier version is still installed, and does nothing now. Remove it with: docscout schedule uninstall")
+    if warnings:
+        print("\n".join(warnings) + "\n")
     store = open_store(cfg)
     try:
-        print()
-        print(daily.status_report(store, cfg, utcnow(), running=lock.is_held(lock_path()), scheduled=sched is not None))
+        print(status_report(store, cfg, utcnow(), running=lock.is_held(lock_path())))
     finally:
         store.close()
     print(f"\nReports: {cfg.reports_dir} (latest.md is the newest)")
-    if sched is not None:
-        print(f"Log: {sched.log_hint()}")
     return 0
 
 
 def _cmd_schedule(cfg: Config, args: argparse.Namespace) -> int:
-    from docscout.run import notify, scheduler
+    """``schedule uninstall``: remove the daily timer that versions before 13 Dec 2026 could install."""
+    from docscout.run import old_timer
 
-    if args.action == "status":
-        return _cmd_status(cfg, args)
-    try:
-        sched = scheduler.for_this_os()
-        if args.action == "install":
-            messages = sched.install(scheduler.command(args.config), dry_run=args.dry_run)
-        else:
-            messages = sched.uninstall(dry_run=args.dry_run)
-    except scheduler.SchedulerError as exc:
-        print(exc, file=sys.stderr)
-        return 1
-    print("\n".join(messages))
-    if args.action == "uninstall" or args.dry_run:
-        if args.action == "uninstall" and not args.dry_run:
-            print("DocScout won't run by itself any more. Your reports and history are kept.")
-        return 0
-    print(
-        "\nDocScout now checks every 15 minutes, while you're logged in, whether today's run is due.\n"
-        "- No manual starts: it also runs after a restart, and waits if you're offline.\n"
-        "- You'll get a notification when a run starts and when it finishes.\n"
-        "  Turn either off with: docscout set --start-notification off (or --finish-notification off)\n"
-        "- Check on it any time with: docscout status"
-    )
-    if not cfg.github_token:
-        print("\n⚠️  No GitHub token yet, so runs can't start. Add one with: docscout init")
-    if not notify.send("DocScout daily runs are on", "You'll see a notification like this when a run starts and when it finishes."):
-        print("\n⚠️  Couldn't show a desktop notification here (see the message above). Runs still work; check them with docscout status.")
+    print("\n".join(old_timer.uninstall(dry_run=args.dry_run)))
     return 0
 
 
@@ -559,7 +496,7 @@ def _cmd_look(cfg: Config, args: argparse.Namespace) -> int:
     from docscout.run import keep_open
 
     if not cfg["picks"].get("keep_open"):
-        print("Nothing to look at: [picks] keep_open is off. It's the website's setting; the laptop writes daily reports instead.")
+        print("Nothing to look at: [picks] keep_open is off. It's the website's setting; on a laptop, each run writes a report instead.")
         return 0
     store = open_store(cfg)
     now = utcnow()
@@ -730,9 +667,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("set", help="change settings without questions, e.g. set --languages go")
     _add_profile_flags(p)
-    group = p.add_argument_group("notifications for the daily run")
-    group.add_argument("--start-notification", choices=["on", "off"], help="notify when the daily run starts")
-    group.add_argument("--finish-notification", choices=["on", "off"], help="notify when it finishes, with the report's location")
     p.set_defaults(func=_cmd_set)
 
     p = sub.add_parser("profile", help="show what DocScout is looking for, in plain words")
@@ -741,15 +675,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("run", help="find projects with API docs gaps and write a report")
     p.add_argument("--limit", type=int, help="repos to check this time (default: [discovery] daily_repo_budget); 0 only reviews the projects waiting for the model")
     p.add_argument("--sources", help="comma-separated sources (default: [discovery] sources)")
-    p.add_argument("--if-due", action="store_true", help="only run if today's run is due (what the daily schedule uses)")
+    p.add_argument("--if-due", action="store_true", help=argparse.SUPPRESS)  # started by an earlier version's daily timer: does nothing
     _add_profile_flags(p)
     p.set_defaults(func=_cmd_run)
 
-    p = sub.add_parser("status", help="today's progress, the daily schedule and recent runs")
+    p = sub.add_parser("status", help="a run in progress, the projects waiting for the model, and recent runs")
     p.set_defaults(func=_cmd_status)
 
-    p = sub.add_parser("schedule", help="run DocScout every day by itself (Linux now; macOS and Windows later)")
-    p.add_argument("action", choices=["install", "uninstall", "status"])
+    p = sub.add_parser("schedule", help="remove the daily timer that versions before 13 Dec 2026 could install")
+    p.add_argument("action", choices=["uninstall"])
     p.add_argument("--dry-run", action="store_true", help="show what would change, without changing anything")
     p.set_defaults(func=_cmd_schedule)
 
@@ -818,31 +752,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(cfg, args)
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
-        if getattr(args, "if_due", False):  # nobody is watching the terminal: say so on screen
-            _alert_config_error(exc)
         return 2
-
-
-def _alert_config_error(exc: ConfigError) -> None:
-    from docscout.run import daily, notify
-    from docscout.run.db import Store
-    from docscout.find.health import utcnow
-
-    store = Store(store_path())
-    try:
-        daily.alert(store, notify.send, utcnow(), "config", "DocScout needs attention", f"Your settings have a problem, so the daily run can't start: {exc}")
-    finally:
-        store.close()
-
-
-def main_bg() -> int:
-    """Windowless entry point (``docscout-bg``): there is no console, so log to a file."""
-    path = log_dir()
-    path.mkdir(parents=True, exist_ok=True)
-    stream = open(path / "docscout.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
-    sys.stdout = sys.stderr = stream
-    os.environ.setdefault("PYTHONUNBUFFERED", "1")
-    return main()
 
 
 if __name__ == "__main__":

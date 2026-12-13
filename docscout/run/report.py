@@ -211,7 +211,7 @@ def _footer(summary: RunSummary) -> str:
 def write(report_dir: Path, now: datetime, markdown: str) -> Path:
     """Save as YYYY-MM-DD.md (YYYY-MM-DD_2.md for a later run that day) and copy to latest.md."""
     report_dir.mkdir(parents=True, exist_ok=True)
-    stem = now.astimezone().strftime("%Y-%m-%d")  # the local day, as daily.check_due counts days
+    stem = now.astimezone().strftime("%Y-%m-%d")  # the local day
     path = report_dir / f"{stem}.md"
     number = 2
     while path.exists():

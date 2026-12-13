@@ -2,13 +2,13 @@
 
 Struggling to find open-source API docs to contribute to? Digging through dozens of GitHub repos for the one project that fits?
 
-DocScout finds projects that serve a REST API, are actively maintained, have documentation gaps you can fix, and are likely to accept your pull request. It checks new projects every day and gives you a short, ranked list, with each gap counted and linked.
+DocScout finds projects that serve a REST API, are actively maintained, have documentation gaps you can fix, and are likely to accept your pull request. It gives you a short, ranked list, with each gap counted and linked: on the website, with new projects every day; on your computer, whenever you run it.
 
-Use it on the [website](https://docscout-web.onrender.com/), run it yourself [once](#run-it-once) or [every day by itself on Linux](#run-it-every-day-by-itself-linux), or give [the skill](#use-it-from-your-own-ai-agent) to your own AI agent.
+Use it on the [website](https://docscout-web.onrender.com/), [run it yourself](#run-it-yourself), or give [the skill](#use-it-from-your-own-ai-agent) to your own AI agent.
 
 **How it works:** code searches GitHub, checks each project's health and measures its docs gaps. Then **an open-weight model, Gemma 4, reviews every project that passes**. It decides whether the project really has an API worth documenting, checks that each maintainer's help request asks for the work DocScout found, reads the issue comments for anyone who has offered to do that work, explains why the docs matter, and suggests where to start. Open pull requests that change the docs are measured by code, so a PR claims only the gaps it actually fixes. Only projects Gemma has reviewed are reported. Gemma runs on your computer with Ollama, or through a hosted API, as on the website (Gemma 4 31B). DocScout starts with REST APIs and is built so other API types (GraphQL, gRPC, AsyncAPI, ...) can be added as modules; everything it checks is language- and framework-agnostic.
 
-> **Status:** works on Linux, including daily runs without starting it yourself. macOS and Windows come later.
+> **Status:** tested on Linux. macOS and Windows aren't tested yet.
 
 ## The website
 
@@ -65,7 +65,7 @@ Everything else starts with a default. `init` tests the token with GitHub and do
 
 **No Ollama, or the model isn't downloaded yet?**
 - `init` shows the status next to the local option;
-- `bench-llm` and the daily run say exactly what to run, for example `ollama pull gemma4:e2b`;
+- `bench-llm` and `docscout run` say exactly what to run, for example `ollama pull gemma4:e2b`;
 - DocScout still searches and checks projects, but they wait for a review and nothing is reported until the model is available.
 
 Install Ollama from [ollama.com](https://ollama.com), or use a hosted model with `docscout set --llm openai_compatible`.
@@ -86,10 +86,9 @@ Install Ollama from [ollama.com](https://ollama.com), or use a hosted model with
 | Model provider | local Ollama | `--llm ollama` or `--llm openai_compatible` |
 | Model | `gemma4:e2b` | `--model NAME` |
 | Hosted model address | OpenRouter | `--base-url https://api.groq.com/openai/v1` (any OpenAI-compatible API) |
-| Notifications for the daily run | on | `--start-notification off`, `--finish-notification off` |
 
 Three model settings live in the `[llm]` section of `config.toml`:
-- `reviews_per_run`: 11 a day, about 10 minutes at 51 s each. `docscout bench-llm` measures your speed.
+- `reviews_per_run`: 11 a run, about 10 minutes at 51 s each. `docscout bench-llm` measures your speed.
 - `think`: `off`, `borderline` (only where the code is unsure) or `on`. Slower.
 - `min_free_memory_gb`: 6, since `gemma4:e2b` used 5.5–5.9 GB. A local model waits until this much memory is free, so your computer doesn't start swapping.
 
@@ -99,54 +98,21 @@ Settings are saved in `config.toml` and secrets in `secrets.env`, both in your c
 
 ## Run it yourself
 
-Two ways, both after [installing](#install) and [setting up](#set-up). Both write the same [report](#read-the-report).
-
-| | Command | What happens |
-|---|---|---|
-| **Run it once**, whenever you want | `docscout run` | Checks up to 60 projects, Gemma reviews the promising ones, and a report is written. About 15 minutes |
-| **Run it every day by itself** (Linux) | `docscout schedule install`, once | A run starts on its own each day in the background, and a notification tells you when the report is ready |
-
-### Run it once
+After [installing](#install) and [setting up](#set-up), start a run whenever you want new projects. Each run writes a [report](#read-the-report).
 
 ```bash
 .venv/bin/docscout run              # checks up to 60 repos, Gemma reviews up to 11 (about 15 minutes), writes a report
 .venv/bin/docscout run --limit 10   # a quicker, smaller run
 .venv/bin/docscout run --limit 0    # only Gemma's reviews of projects still waiting for one (e.g. after a run with too little free memory)
+.venv/bin/docscout status           # a run in progress, the projects waiting for Gemma, and recent runs
 ```
 
-### Run it every day by itself (Linux)
+- **If the connection drops mid-run,** the run stops and reports what it found. The next run checks the rest, without checking anything twice.
+- **If the computer shuts down mid-run,** what the run found is saved as it goes, and the next run reports it.
+- **When memory is low,** Gemma waits instead of slowing your computer down. The projects found are held for up to 14 days, and a later run reviews them.
+- Only one run happens at a time.
 
-```bash
-.venv/bin/docscout schedule install   # once
-.venv/bin/docscout status             # any time: today's progress, the schedule and recent runs
-```
-
-After that you never start it yourself:
-- **Every 15 minutes while you're logged in,** DocScout checks whether today's run is due. If it isn't, it exits within a second.
-- **Once a day** it checks up to `daily_repo_budget` repos (60 by default) and writes a report. A notification says when it starts ("your computer may be slower for about N minutes") and when it finishes, with where the report is.
-- **After a restart,** the first check is 2 minutes after you log in.
-- **When you're offline,** it waits, and starts within 15 minutes of the connection coming back. If the connection drops during a run, the run pauses and continues later, without checking anything twice.
-- **If the computer shuts down mid-run,** the next check continues the run, and anything already found still goes into the report.
-- **When memory is low,** Gemma waits instead of slowing your computer down. The projects found are held, and a later check reviews them once enough memory is free. You get a notification saying how many are waiting.
-- **Problems that need you** (no GitHub token, an expired token, three failed runs in a row, broken settings, Gemma unable to review for 2 days) always get a notification, at most once a day each.
-- **A week without anything new** gets one notification suggesting a wider search.
-- It runs at low priority, so the computer stays responsive.
-
-Running `docscout run` yourself counts toward the day: the scheduled run then only checks what's left of the day's budget. Only one run happens at a time.
-
-**To turn notifications off:**
-
-```bash
-.venv/bin/docscout set --start-notification off    # or --finish-notification off; "on" turns them back on
-```
-
-Problem notifications can't be turned off.
-
-**To stop daily runs:** `docscout schedule uninstall`. Your reports and history are kept. Add `--dry-run` to `install` or `uninstall` to see the changes without making them.
-
-**The log:** `journalctl --user -u docscout.service -n 50`.
-
-On macOS and Windows, daily runs come in a later version (stage M5). Until then, run `docscout run` yourself.
+DocScout doesn't run by itself. Versions before 13 Dec 2026 could install a daily timer on Linux: if you installed it, remove it with `docscout schedule uninstall` (add `--dry-run` to see the changes first). Your reports and history are kept.
 
 ## Read the report
 
@@ -225,7 +191,7 @@ You can also type `/propose-api-docs-contribution` or `/find-api-docs-to-contrib
 
 The agent needs the GitHub API: the GitHub CLI logged in (`gh auth login`), or a token in `GITHUB_TOKEN`.
 
-**DocScout or the search skill?** In the comparison ([results](docs/comparison/RESULTS.md), round 2), an agent with an earlier version of this skill found twice as many projects worth acting on (6 against 3) and got more of its gap claims right (96% against 81%). DocScout's picks were worth acting on more often (3 of 4, against 6 of 10), and it took 8.5 minutes and no tokens, where the agent took 46 minutes and about 324,000 tokens. DocScout runs every day by itself; the agent searches when you ask.
+**DocScout or the search skill?** In the comparison ([results](docs/comparison/RESULTS.md), round 2), an agent with an earlier version of this skill found twice as many projects worth acting on (6 against 3) and got more of its gap claims right (96% against 81%). DocScout's picks were worth acting on more often (3 of 4, against 6 of 10), and it took 8.5 minutes and no tokens, where the agent took 46 minutes and about 324,000 tokens. On the website, DocScout checks new projects every day; the agent searches when you ask.
 
 ## Stage M0: check the tool finds the right projects
 
@@ -340,7 +306,7 @@ Discovery, the health gate, ranking and the LLM backends are shared. To add a ty
 
 ## Configuration
 
-Most people only need `docscout init` and `docscout set`, which write the `[profile]` and `[llm]` sections. Every other setting has a default in [docscout/settings/default_config.toml](docscout/settings/default_config.toml), such as search queries, health thresholds and the daily budget. To change one, add the key to your own `config.toml`, or pass `--config path/to/config.toml`.
+Most people only need `docscout init` and `docscout set`, which write the `[profile]` and `[llm]` sections. Every other setting has a default in [docscout/settings/default_config.toml](docscout/settings/default_config.toml), such as search queries, health thresholds and how many repos a run checks. To change one, add the key to your own `config.toml`, or pass `--config path/to/config.toml`.
 
 To switch to a hosted model, set `provider = "openai_compatible"` together with `base_url`, `model` and the `DOCSCOUT_LLM_API_KEY` secret. Any OpenAI-compatible API works, for example OpenRouter, Groq, Together or OpenAI. Set `fallback_model` to a second model from the same provider, and DocScout asks it whenever the first can't answer after its retries; the hosted version uses Gemma 4 31B with Gemma 4 26B behind it.
 
@@ -356,7 +322,7 @@ The `docscout` package is grouped by the stages a project goes through, in order
 | [`find/`](docscout/find/) | Where candidates come from ([`sources/`](docscout/find/sources/)), the GitHub client, the health checks (including whether a project is slowing down), the classifier, and name clashes with bigger projects |
 | [`analyze/`](docscout/analyze/) | Measuring the docs gaps (specs, prose, docs published elsewhere), what an open pull request would fix, the claim and requirement checks, and the score. Each API type lives in [`apitypes/`](docscout/analyze/apitypes/) |
 | [`llm/`](docscout/llm/) | Gemma: the local (Ollama) and hosted clients, the review of each project, the help-request and claim questions, and the draft message to maintainers |
-| [`run/`](docscout/run/) | One run from start to report, daily runs and their schedule, the database, the lock and notifications; for the website, the look for changes every 6 hours and keeping open picks true |
+| [`run/`](docscout/run/) | One run from start to report, the database, the lock and `docscout status`; for the website, the look for changes every 6 hours and keeping open picks true |
 | [`measure/`](docscout/measure/) | Accuracy checks against the labeled repos (`docscout eval`), Gemma's help-request and claim answers (`docscout eval-claims`), and the model benchmark (`bench-llm`) |
 | [`hosted/`](docscout/hosted/) | The hosted version: the website, the daily job on Render, MongoDB Atlas and Stripe |
 

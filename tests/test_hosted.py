@@ -547,7 +547,7 @@ def test_the_hosted_settings_check_more_than_a_laptop_run():
 
     cfg = load_config(Path(__file__).parents[1] / "deploy" / "render.toml")
     assert cfg["discovery"]["daily_repo_budget"] == 200 and cfg["llm"]["reviews_per_run"] == 30 and cfg["report"]["max_items"] == 30
-    assert cfg["llm"]["model"] == "gemma-4-31b-it" and cfg["notifications"]["run_finished"] is False
+    assert cfg["llm"]["model"] == "gemma-4-31b-it"
 
 
 def atlas_with_db():

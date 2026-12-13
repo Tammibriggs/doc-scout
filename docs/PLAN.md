@@ -14,7 +14,7 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 |---|---|---|---|
 | **M0. Prove discovery** | ✅ Done (13 Oct). Accuracy check passed, and the local LLM works (section 2) | — | Mon 12 – Tue 13 Oct (morning) |
 | **M1. Useful manual report** | ✅ Done on branch `m1-report` (Mon 12 Oct, ahead of schedule): OpenAPI spec gap scorer; endpoint completeness in prose docs; "docs elsewhere / generated, check manually" flag; generated-spec warning; scoring with your languages ranked higher; SQLite (seen, ignored, done); safe Markdown report; `run`, `ignore`, `done`, `score`. ✅ Exit check passed (16 Oct): in the blind grading of comparison round 2, you'd act on 3 of DocScout's 4 picks | ✅ Also done: claim check (open docs PRs, "I'll take this"); CLA, DCO and AI-policy notes; local-setup note | Mon 12 – Tue 13 Oct |
-| **M3. Daily runs on Linux** | ✅ Built on branch `m3-daily` (Tue 13 Oct, three days early): `run --if-due`, file lock, offline check and resume, a cursor through the search slices, token, settings and repeated-failure alerts, `schedule install/uninstall/status` for systemd, `status`; **notifications when the day's run starts** ("your computer may be slower for about N minutes", estimated from earlier runs) **and when it finishes** (with the report path), each turned off with `docscout set`. Also: GitHub lists fetched through GraphQL, so a run downloads far less (section 5). ✅ Exit check passed: the unattended test | ✅ Also done: quiet-day rules; "pool running dry" notification | Tue 13 Oct |
+| **M3. Daily runs on Linux** | ✅ Built on branch `m3-daily` (Tue 13 Oct, three days early): `run --if-due`, file lock, offline check and resume, a cursor through the search slices, token, settings and repeated-failure alerts, `schedule install/uninstall/status` for systemd, `status`; **notifications when the day's run starts** ("your computer may be slower for about N minutes", estimated from earlier runs) **and when it finishes** (with the report path), each turned off with `docscout set`. Also: GitHub lists fetched through GraphQL, so a run downloads far less (section 5). ✅ Exit check passed: the unattended test. **Removed 13 Dec 2026** (section 14): DocScout runs when you start it | ✅ Also done: quiet-day rules; "pool running dry" notification | Tue 13 Oct |
 | **M2. Gemma required** (branch `m2-llm`, built in a separate worktree) | ✅ First, fewer noisy items (section 9). Then ✅: **Gemma reviews every repo that passes the health checks** (up to `reviews_per_run` a day, most promising first): it decides whether the project really has an API worth documenting, with the 0.8 cap, and writes why it matters plus up to 3 first steps. **Only reviewed repos are reported.** Unreviewed ones are held, not dropped, and reviewed later. A memory check runs before loading the model. `docscout draft owner/repo` writes a first message to the maintainers for a project you've chosen. **Measured on the 58 labels**, with and without Gemma, and with thinking off and on. **Compared with an AI agent given a skill** (section 2), which led to the fixes of 16 Oct. ✅ Merged into `main` on 16 Oct. ⏳ Still to check: you rate at least 7 of 10 of Gemma's first steps as useful (section 18) | | Wed 14 – Fri 16 Oct |
 | Unattended test | ✅ Passed. **2 days** from `docscout schedule install`: no manual starts, survives a reboot and going offline. Result: 5 scheduled runs (13–16 Oct), 2 restarts and 1 lost connection, all recovered without manual starts. M2 was built in a separate worktree, so the daily runs kept using the M3 code | | Tue 13 – Thu 15 Oct |
 | Polish and wrap-up | ✅ `m1-report`, `m3-daily` and `m2-llm` merged into `main` on 16 Oct (a fast-forward: each branch builds on the one before). From then on, the daily runs use the Gemma version. README, demo report | | Thu 15 Oct (Fri 16 buffer) |
@@ -22,7 +22,7 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 | Challenge submission | Demo video; a real docs contribution made with a DocScout pick (the "first user"); the DEV post, written in your own voice | | Fri 16 – Sun 18 Oct |
 | **Deadline** | | | **Mon 19 Oct** |
 | **M4. Read external docs** | | **After the deadline** | |
-| **M5. macOS and Windows support** | launchd and Task Scheduler setup, notifications and file lock on both, CI on 3 operating systems, `pipx` packaging, a fresh-install test on real machines | **After the deadline** | |
+| **M5. macOS and Windows support** | The file lock on both, CI on 3 operating systems, `pipx` packaging, a fresh-install test on real machines. The launchd and Task Scheduler setup and notifications were dropped on 13 Dec 2026, with the daily schedule (section 14) | **After the deadline** | |
 | **M6. Open picks stay listed, and stay true** | Planned 6 Nov (section 21), after the website's list fell to 9: open picks listed with no age limit; a look for changes at every listed pick every 6 hours (one request per 30 picks; 60 until 15 Nov); the gap measured again when its docs change, health every 7 days; claims per gap, with open PRs measured instead of judged; Gemma checks that each help request asks for the measured work; bounty programs filtered. ✅ Steps 6a–6d built and passed (6–7 Nov), deployed 6 Nov. 6e: ✅ README, public skill and plan (7 Nov); ⏳ 3 days of runs; ⏳ the next 10 new help requests labeled | | After the deadline: steps 6a–6e |
 | **M7. A contribution skill and an open API** | Planned and built 16 Nov (section 22): a free, read-only JSON API with every open pick (`/api`), and a skill that helps a writer choose a pick, gather evidence of what the gap costs, and draft an issue proposing the work. ✅ Tried on real picks (16–19 Nov), up to the writer's choice: recommendations made before the evidence step kept falling apart, so on 19 Nov the skill was changed to check the evidence for every candidate before recommending, and to check prospects, the kind of work and each project's own rules (section 22). ✅ Deployed 16 Nov. ⏳ Try the draft step; fix the misreads it lists (M8, step 8b); evidence in DocScout itself (M8) | | After the deadline |
 | **M8. Evidence first** | Planned 19 Nov (section 23), after the skill's trial showed that what makes a pick worth taking is evidence that the current docs cost users something, which the measured gap doesn't predict: DocScout finds the issues that show it, Gemma reads them and code checks them; picks with strong evidence rank first, unless their project has slowed; the card and the API show the evidence, and each real use of the contribution skill is compared with it. Checked on the 310 live picks: 3 searches a pick find all 6 of the trial's evidence issues. ✅ Step 8b built on branch `m8-evidence` and merged into `main` to deploy (19 Nov): projects that have slowed rank lower, the kind of work is a filter, and the trial's misreads are fixed, each checked on its repo. ✅ Step 8c built (19 Nov, branch `m8-evidence`): every listed pick's candidate threads are found and stored at each re-check, not shown yet; the trial's 6 known issues are all kept. ✅ 8b deployed 19 Nov. ⏳ Deploy 8c and a fix to 8b's rule for copied-in specs (found on the first live run); the second test set (8a); steps 8d–8f | | After the deadline |
@@ -31,10 +31,9 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 
 **macOS and Windows are planned, not dropped.** Everything built so far is already plain cross-platform Python:
 - user folders come from `platformdirs`;
-- the secrets file is created private on Unix, and the permission call is skipped on Windows;
-- the windowless `docscout-bg` entry point exists.
+- the secrets file is created private on Unix, and the permission call is skipped on Windows.
 
-M3 builds scheduling behind a small per-OS interface (`scheduler/linux.py`), so M5 only adds `macos.py` and `windows.py`. Their exact settings are already worked out (section 14).
+Since 13 Dec 2026 there's no scheduling to port: DocScout runs when you start it (section 14).
 
 **How work is saved:** `main` holds finished work. Each stage gets its own branch (`m1-report`, `m2-llm`, …), merged into `main` when its exit check passes. Since 8 Nov, changes are left uncommitted for you to inspect locally, and committed only when you ask (until then, Claude committed at each key stage); always with tests passing, and never with secrets or local samples.
 
@@ -95,7 +94,7 @@ All three sources are above 50%, so all stay on.
 - **Thinking:** no more accurate and 2.6 times slower, so it stays off.
 - **Memory:** Gemma used 5.5–5.9 GB (6.2 GB free before and 0.7 GB at the lowest; 7.0 and 1.1 in the second run) on a 7.8 GB laptop. `min_free_memory_gb` is 6, so reviews wait until most memory is free. On this laptop that's typically right after login, when the daily run starts.
 - **Prompt v3 was worse, so it was reverted.** It defined `serves_api` more precisely, offered style `unknown`, and passed Gemma the code's measured facts (owned spec, endpoints in the README). Gemma then copied the code instead of judging: its evidence quotes became "DocScout's checks: owns an OpenAPI/Swagger spec…", and it agreed with the code's false positives. Back to prompt v2 with the new rule: 12 mistakes, like code alone, but 3 fewer wrong picks (6 instead of 9) and 3 more missed apps. For a contributor, a wrong pick wastes time; a missed one costs little.
-- **Memory got worse:** during the v3 run free memory reached 0.0 GB (6.7 GB free before), so the laptop swapped. Running 11 reviews a day unattended on 7.8 GB is heavy. ⏳ Decide: fewer daily reviews, or a hosted open-weight model.
+- **Memory got worse:** during the v3 run free memory reached 0.0 GB (6.7 GB free before), so the laptop swapped. Running 11 reviews a day unattended on 7.8 GB is heavy. ⏳ Decide: fewer daily reviews, or a hosted open-weight model. (13 Dec 2026: runs are no longer unattended, since the daily schedule was removed, but a run still reviews up to 11, so this stays open.)
 
 **Compared with an AI agent given a skill (14–15 Oct)** ([method](comparison/METHOD.md), [results](comparison/RESULTS.md)). The agent was Claude Opus with a skill that holds everything DocScout learned.
 - **Labels:** the agent reached 88% precision and 97% recall, against DocScout's 81% / 81%.
@@ -142,18 +141,19 @@ All three sources are above 50%, so all stay on.
 |---|---|---|
 | Reported items that really serve an API **and** have a real docs gap | ≥ 70% | M0 (classifier), M1 (gaps) |
 | Items per weekly report you'd actually act on | ≥ 5 | M1 |
-| Daily run time without the LLM, on your laptop | ≤ 10 min. Measured 13 Oct: 10 repos took 11 min and 6.6 MB before the GraphQL change, then **2 min 45 s and 1.1 MB**, so about 10–12 min for 60 on this connection | M1, M3 |
-| Manual starts needed | 0, including after reboots, sleep and offline days | M3 (Linux), M5 (macOS and Windows; also on battery) |
-| Silent failures | 0. An expired token or repeated failures always cause a notification | M3 |
+| Run time without the LLM, on your laptop | ≤ 10 min. Measured 13 Oct: 10 repos took 11 min and 6.6 MB before the GraphQL change, then **2 min 45 s and 1.1 MB**, so about 10–12 min for 60 on this connection | M1, M3 |
+| Manual starts needed | Dropped 13 Dec 2026 with the daily schedule: you start each run (section 14). Until then: 0, including after reboots, sleep and offline days | M3 (Linux) |
+| Silent failures | 0. A run says when the token is missing or rejected, and why it stopped early (until 13 Dec 2026, scheduled runs sent a notification instead) | M3 |
 | Setup | At most 3 questions; usually 1–2 | ✅ M0 |
-| Fresh install on macOS or Windows | `pipx install`, `init` and `schedule install` work first time | M5 |
+| Fresh install on macOS or Windows | `pipx install`, `init` and `run` work first time | M5 |
 
 ## 4. Decisions made
 
 - **Platform and output:**
   - GitHub only; Hacktoberfest isn't part of the scoring.
-  - Output is a Markdown report plus desktop notifications, with a new dated file per run. Days with nothing new write no file; the finish notification just says "Nothing new today" (and can be turned off).
+  - Output is a Markdown report, with a new dated file per run. A run with nothing new writes no file. (Desktop notifications went with the daily schedule on 13 Dec 2026.)
   - Cross-platform: Linux by the deadline, macOS and Windows after it.
+- **You start each run** (decided 13 Dec 2026; section 14). The daily schedule was removed: when you want to contribute, you find a project and propose the work the same day, so a run that waits for its daily slot doesn't help. The website's job (section 20) is unchanged.
 - **Independent of language and framework.**
   - Checks follow open standards (OpenAPI now; GraphQL, `.proto` and AsyncAPI later) or plain-text signals.
   - Where checking code would need rules for each language (library/SDK docs), DocScout relies on **maintainers asking for help** instead.
@@ -164,7 +164,7 @@ All three sources are above 50%, so all stay on.
 - **Setup:**
   - `init` asks at most 3 questions.
   - Everything else has a default; `docscout set` changes it.
-  - `daily_repo_budget` is configurable (default 60).
+  - `daily_repo_budget` is configurable (default 60). Since 13 Dec 2026 it's what one run checks; the name is from the daily schedule.
 - **Languages:** REST *prefers* your languages (ranked higher); library/SDK docs will *require* them. A profile can force either.
 - **GitHub lists come from GraphQL when there's a token** (pull requests, commits, issue search, an owner's repos), asking only for the fields DocScout reads. REST stays as the fallback without a token.
 - **Process:** changes left uncommitted for you to inspect, and committed when you ask (since 8 Nov; commits at key stages before that); a branch per stage; [CLAUDE.md](../CLAUDE.md) keeps this plan updated with every important change.
@@ -184,9 +184,9 @@ All three sources are above 50%, so all stay on.
 | `language:python language:go` | 205 = 112 + 93 repos; the same "any of" behaviour on issues | One search covers all your languages |
 | Code search for `filename:openapi.yaml` | Needs a token; 10 requests a minute; 1,000-result cap. Rechecked 10 Nov: each of the 16 queries (4 file names × 4 size bands) has 6,000–42,000 results; the first pages gave 1,436 repos new to DocScout, of which 191 pass the cheap checks (672 have under 20 stars, 352 no licence, 215 no push in 60 days) | On the website since 10 Nov. Results carry no stars, so each page's repos are looked up together in one GraphQL request. No search can be paged past 1,000 results (page 11: "Cannot access beyond the first 1000 results"), there's no cursor, and GraphQL can't search code, so bands with more than 1,000 are split by file size, to the byte (`size:1000..1100`: 942 `openapi.yaml` files) |
 | Ollama `keep_alive: 0` | Unloads the model after every request | Keep it loaded for the batch, then unload once |
-| macOS `StartInterval` | Skips runs missed during sleep | Use `StartCalendarInterval` (M5) |
-| Windows Task Scheduler | Won't start on battery by default | Set the battery flags explicitly (M5) |
-| `pythonw` / gui-scripts | `sys.stderr` is None; child processes flash a console window | `main_bg` logs to a file; subprocesses use `CREATE_NO_WINDOW` (M5) |
+| macOS `StartInterval` | Skips runs missed during sleep | Use `StartCalendarInterval` (M5). Not needed since 13 Dec 2026: no schedule |
+| Windows Task Scheduler | Won't start on battery by default | Set the battery flags explicitly (M5). Not needed since 13 Dec 2026: no schedule |
+| `pythonw` / gui-scripts | `sys.stderr` is None; child processes flash a console window | `main_bg` logs to a file; subprocesses use `CREATE_NO_WINDOW` (M5). Not needed since 13 Dec 2026: `docscout-bg` went with the schedule |
 | REST closed-PR list, per repo (13 Oct) | **1.5–1.9 MB**, 35–65 s on this connection: about 19 KB of JSON per pull request | Ask GraphQL for only the fields used: about 30 KB per repo |
 | GraphQL, 100 PRs at once vs 50 | 12–28 s vs usually 1–5 s | Pages of 50; a second page only when the first doesn't reach back 180 days |
 | REST issue search, 100 results | 230–630 KB per search (each issue's full text); 8 searches took 440 of the 646 s of a 10-repo run | GraphQL search, 50 results, fields used only. Checked: the same matches and the same first 50 |
@@ -204,7 +204,7 @@ All three sources are above 50%, so all stay on.
  sizes · LLM             ├──▶│ awesome-selfhosted seed     │──▶│ health gate (code only)           │──▶│ rank + reasons     │
                          │   │ repo search slices          │   │ language check                    │   │ claim/requirement  │
  API TYPE MODULES        │   │ help_requested issues       │   │ classifier (per API type)         │   │ LLM first steps    │
- rest (graphql, grpc,…)──┘   │ code search (optional)      │   │ gap scoring: spec · prose · else  │   │ report + notify    │
+ rest (graphql, grpc,…)──┘   │ code search (optional)      │   │ gap scoring: spec · prose · else  │   │ report             │
                              └─────────────────────────────┘   └───────────────────────────────────┘   └────────────────────┘
                                          everything saved in SQLite as it finishes, so every step can resume
 ```
@@ -372,8 +372,8 @@ score = gap × (0.5 + 0.5·health) × type_confidence + issue_bonus (help wanted
 ## 11. The LLM (M2)
 
 **Gemma is required** (decided 13 Oct, for the challenge's "the open pieces should be what makes your project work"):
-- ✅ **It reviews every repo that passes the health checks** with confidence of at least 0.4, up to `[llm] reviews_per_run` a day (11: about 10 minutes at the measured 51 s each). Most promising first: before its review, a finding is ranked by the score it would get if the model agrees.
-- ✅ **Only reviewed repos are reported.** If Gemma can't run (Ollama not running, memory low), findings are held, not dropped. A later check the same day reviews them once memory is free; otherwise the next run does. Held findings wait up to 14 days. If Gemma can't run for 2 days in a row, you get a "needs attention" notification.
+- ✅ **It reviews every repo that passes the health checks** with confidence of at least 0.4, up to `[llm] reviews_per_run` a run (11: about 10 minutes at the measured 51 s each). Most promising first: before its review, a finding is ranked by the score it would get if the model agrees.
+- ✅ **Only reviewed repos are reported.** If Gemma can't run (Ollama not running, memory low), findings are held, not dropped. A later run reviews them once memory is free (`run --limit 0` does only that). Held findings wait up to 14 days.
 - ✅ **`init` no longer offers "none":** the choice is local Gemma or a hosted open-weight model. `run --no-llm` is gone, and `score owner/repo` includes the model's review.
 
 **Jobs:**
@@ -447,46 +447,38 @@ Score: gap 72 × health 0.90 × type 0.95 + bonus 10
 ```
 
 **Quiet days ✅:**
-- Nothing new: no file is written. With finish notifications on, it says "Nothing new today"; `docscout status` shows the day's runs.
+- Nothing new: no file is written; the run says so, and `docscout status` lists the recent runs.
 - Earlier items still open appear under "Still open from earlier" in the next report. Re-checking them for changes (someone else fixed the docs, a PR was merged) is in section 19.
-- After 7 days in a row with nothing new, one notification suggests a wider search (`docscout set --sizes …`).
 - Findings that didn't fit in a report (`max_items`), or whose run was cut off before writing it, go into the next report for up to 14 days.
 
-**Problem alerts ✅:** no token, a rejected token (401), broken settings, or 3 failed runs in a row send a "DocScout needs attention" notification, at most once a day each. These can't be turned off.
+**Problems:** a run says when there's no token, when GitHub rejects it, when the settings are broken and why it stopped early. (Until 13 Dec 2026, scheduled runs sent these as notifications, section 14.)
 
-## 14. Running unattended
+## 14. Running unattended (removed 13 Dec 2026)
+
+**Decided 13 Dec 2026: DocScout runs when you start it.** The daily schedule (M3) is gone: the systemd timer that started `run --if-due` every 15 minutes, the start and finish notifications, the problem alerts and `docscout-bg`, and with them M5's launchd and Task Scheduler setup. Why: when you want to contribute, you find a project and propose the work the same day, so a run that waits for its daily slot doesn't help. The timer wasn't installed on the development laptop, and the website's runs never used it: Render starts them (section 20).
+
+What stays, for runs you start:
 
 | Situation | Behavior |
 |---|---|
-| Every 15 minutes | `run --if-due` exits in under 1 second unless a run is due **and** the machine is online ✅ |
-| When a run is due | Today's runs (yours and scheduled ones) have checked fewer than `daily_repo_budget` repos, and no scheduled run today ran out of candidates. "Today" is your local day ✅ |
-| Online check | One `GET /rate_limit` with a 10 s timeout and no retries; free. A 401 sends an alert instead of starting a run ✅ |
-| Offline | Logs it and exits; the run stays due and starts at most 15 minutes after reconnecting ✅ |
-| Connection lost mid-run | The run stops as "partial" without marking the remaining repos as checked; the next check continues it ✅ |
-| Shut down or killed mid-run | Progress and findings are saved as they happen and the OS releases the lock. The next check marks the run "cut off", continues it, and reports its findings ✅. SIGTERM (shutdown) ends a run like Ctrl+C |
-| Rate limited | Waits for the reset time; if that's more than 15 minutes, stops and continues after the reset ✅ |
-| Failed run | The next try waits an hour; at most 8 scheduled runs a day ✅ |
-| Another run in progress | The file lock makes the new one exit quietly; a manual `docscout run` says so ✅ |
-| LLM unavailable | The report uses code-based results and says "LLM review skipped" (M2) |
+| Connection lost mid-run | The run stops as "partial" and reports what it found, without marking the remaining repos as checked; the next run checks them ✅ |
+| Shut down or killed mid-run | Progress and findings are saved as they happen, and the OS releases the lock. The next `docscout run` marks that run "partial" ("stopped before finishing") and reports its findings ✅. Only on the laptop: the website's runs are on separate machines, so its job goes by a run's age instead (section 20). SIGTERM (a shutdown, or Render stopping the job) ends a run like Ctrl+C |
+| Rate limited | Waits for the reset; if that's more than 15 minutes away, the run stops and says how long until GitHub's limit resets ✅ |
+| Another run in progress | The file lock stops the new one, which says so ✅ |
+| Projects waiting for the model | Held for up to 14 days; a later run reviews them, and `run --limit 0` only reviews ✅ |
 
-`docscout schedule install|uninstall|status [--dry-run]`:
-- **Linux (M3) ✅:** a systemd user service and timer in `~/.config/systemd/user/`: `OnStartupSec=2min`, `OnCalendar=*:0/15`, `Persistent=true`, `Nice=10`, `IOSchedulingClass=idle`, `TimeoutStartSec=2h`. It starts this installation's Python with `-m docscout run --if-due`, and runs while you're logged in (no lingering, since notifications need your desktop session). `schedule status` warns when the timer is stopped, when the Python it starts no longer exists, or when the last check failed; `install` sends a test notification.
-- **macOS (M5, after the deadline):** a LaunchAgent with `RunAtLoad` plus `StartCalendarInterval` at minutes 0/15/30/45, so runs missed during sleep happen on wake. Loaded with `launchctl bootstrap gui/<uid>`, with absolute paths.
-- **Windows (M5, after the deadline):** Task Scheduler XML with one repeating 15-minute `TimeTrigger`, plus:
-  - `StartWhenAvailable=true`;
-  - `DisallowStartIfOnBatteries=false` and `StopIfGoingOnBatteries=false`;
-  - `MultipleInstancesPolicy=IgnoreNew` and `InteractiveToken`.
+`docscout status` shows a run in progress, the projects waiting for the model and the recent runs (until 13 Dec it also showed the day's progress and the schedule).
 
-  It runs the windowless `docscout-bg` entry point, and every subprocess uses `CREATE_NO_WINDOW`.
+**For one release, then removed:** `docscout schedule uninstall [--dry-run]` removes an earlier version's timer, `docscout status` warns while one is still installed, and `run --if-due`, which that timer starts, does nothing. The schedule passed its unattended test in October (section 1). Its design, with the settings worked out for macOS and Windows, is in this section's git history.
 
 ## 15. Data model (SQLite, versioned with `PRAGMA user_version`; version 3 since M2)
 
 As built ✅:
 - `repos(key PK, full_name, source, stars, language, api_type, type_conf, health, rejected, status[new|reported|ignored|done], status_reason, first_seen, last_checked, last_reported)`
 - `findings(id, run_id, repo_key, api_type, kind, gap, score, effort, details JSON, created, review[NULL waiting|accepted|rejected|error])`: the PR stats, issues, before-you-start checks and the model's review live in `details`
-- `runs(id, started, finished, status[running|ok|empty|partial|failed], analyzed, new_items, api_calls, report_path, error, run_limit, started_by[you|schedule], resume_after)`: `analyzed` is saved as the run goes; `reviewed` (M2) counts the day's reviews
+- `runs(id, started, finished, status[running|ok|empty|partial|failed], analyzed, new_items, api_calls, report_path, error, run_limit, started_by[you|look|schedule, the last only before 13 Dec 2026], resume_after)`: `analyzed` is saved as the run goes; `reviewed` (M2) counts the day's reviews
 - `sweep(slice_key PK, page, cycle, last_used)`: the repo-search cursor
-- `state(key PK, value, updated)`: the last scheduled check, alerts sent today, failures in a row, days without anything new
+- `state(key PK, value, updated)`: small facts, such as code search's queue and, on the website, the day of the last main run (until 13 Dec 2026 also the schedule's: the last check, alerts sent, failures in a row, days without anything new)
 
 The model's reviews are stored in `findings.details`, so no separate `llm_reviews` table was needed.
 
@@ -500,19 +492,19 @@ hacktoberfest/
   skills/find-api-docs-to-contribute/SKILL.md ✅   # the public skill, for Claude Code and other Agent Skills tools
   skills/propose-api-docs-contribution/SKILL.md ✅   # M7: choose a DocScout pick, gather evidence, draft the issue (section 22)
   docscout/
-    cli.py ✅  __main__.py ✅  errors.py ✅      # init set profile run status schedule draft done ignore score discover eval bench-llm
+    cli.py ✅  __main__.py ✅  errors.py ✅      # init set profile run status draft done ignore score discover eval bench-llm · schedule uninstall (until the next release)
     settings/ config.py ✅ profile.py ✅ languages.py ✅ setup_wizard.py ✅ default_config.toml ✅
     find/     discover.py ✅ github.py ✅ health.py ✅ classify.py ✅ evidence.py ✅ prospects.py ✅ (M8: name clashes)
               sources/ awesome_selfhosted ✅ repo_search ✅ help_requested ✅ code_search ✅
     analyze/  tree.py ✅ gaps.py ✅ elsewhere.py ✅ checks.py ✅ scoring.py ✅ safe_yaml.py ✅ pr_measure.py ✅ (M6) user_evidence.py ✅ (M8)
               apitypes/ base.py ✅ rest.py ✅ openapi.py ✅ rest_prose.py ✅     # graphql.py, grpc.py, … (later)
     llm/      base.py ✅ ollama.py ✅ openai_compat.py ✅ memory.py ✅ review.py ✅ draft.py ✅ claims.py ✅ help_requests.py ✅ (M6)
-    run/      pipeline.py ✅ daily.py ✅ db.py ✅ lock.py ✅ notify.py ✅ report.py ✅ sanitize.py ✅ watch.py ✅ keep_open.py ✅ (M6)
-              scheduler/ __init__.py ✅ linux.py ✅ · macos.py · windows.py (M5)
+    run/      pipeline.py ✅ db.py ✅ lock.py ✅ report.py ✅ sanitize.py ✅ status.py ✅ watch.py ✅ keep_open.py ✅ (M6)
+              old_timer.py ✅ (removes an earlier version's daily timer, until the next release)
     measure/  evaluate.py ✅ reclassify.py ✅ llm_eval.py ✅ bench.py ✅ claims_eval.py ✅ (M6: `docscout eval-claims`)
     hosted/   picks.py ✅ atlas.py ✅ atlas_store.py ✅ billing.py ✅ web.py ✅ search.py ✅ job.py ✅ templates/index.html ✅ (section 20)
     (M4: find/safe_fetch.py)
-  tests/ ✅ 331 tests (282 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅ · fixtures/m8/evidence.json (the trial's verdicts) ✅
+  tests/ ✅ 318 tests (269 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅ · fixtures/m8/evidence.json (the trial's verdicts) ✅
 ```
 
 ## 17. Risks
@@ -528,11 +520,11 @@ hacktoberfest/
 | Wasted effort (already claimed, CLA, AI policy) | Claim check and requirement badges on the top 10 |
 | The small local model isn't a better judge than the code (**measured** 14 Oct) | Agreement rule fixed (52% → 81% recall); measured facts in the prompt; Gemma's clearest value is writing why the docs matter, first steps and drafts. A larger hosted open-weight model is one setting away |
 | Prompt injection pushes a repo up the ranking | Confidence raise capped at 0.8; code-only gates; sanitized output |
-| A malicious repo targets your machine | Alias-free YAML, in-memory archives, fixed notification text, sanitized report, safe fetcher (M4) |
-| The token expires and runs fail silently | Alerts for a missing or rejected token, broken settings and 3 failed runs in a row ✅ |
-| A slow connection makes the daily run long (**seen** 13 Oct) | GraphQL lists with only the fields used ✅; low CPU and disk priority ✅; the start notification gives the expected time, learned from earlier runs ✅ |
-| Code changes while the daily runs use this folder (editable install) | M2 is built in a separate git worktree; this folder stays on tested code |
-| macOS/Windows scheduler quirks (**confirmed**) | Settings in section 14, `--dry-run` tests, a real test on both (M5) |
+| A malicious repo targets your machine | Alias-free YAML, in-memory archives, sanitized report, safe fetcher (M4) |
+| The token expires and runs fail silently | Resolved 13 Dec 2026: nothing runs by itself, and a run you start says when the token is missing or rejected ✅ |
+| A slow connection makes a run long (**seen** 13 Oct) | GraphQL lists with only the fields used ✅. Until 13 Dec 2026, scheduled runs also had low CPU and disk priority, and the start notification gave the expected time |
+| Code changes while the daily runs use this folder (editable install) | M2 was built in a separate git worktree. Resolved 13 Dec 2026: nothing runs from this folder by itself |
+| macOS/Windows scheduler quirks (**confirmed**) | Resolved 13 Dec 2026: the daily schedule was removed, so there's no scheduler to set up |
 
 ## 18. Verification per stage
 
@@ -556,8 +548,9 @@ hacktoberfest/
   - ✅ a rejected or missing token sends one alert a day; 3 failures in a row send one;
   - ✅ a quiet day writes no file; 7 quiet days send one hint;
   - ✅ the units and a test notification work through this laptop's systemd user session;
-  - ⏳ the unattended test: 2 days from `schedule install` with no manual starts, including a reboot and an offline period.
-- **M5:** a fresh `pipx` install on a Mac and a Windows machine works, including on battery and after sleep; CI is green on 3 operating systems.
+  - ✅ the unattended test: 2 days from `schedule install` with no manual starts, including a reboot and an offline period (passed 13–16 Oct, section 1).
+  - The schedule was removed on 13 Dec 2026 (section 14). What still applies to runs you start stays tested: a lost connection, a cut-off run and the lock.
+- **M5:** a fresh `pipx` install on a Mac and a Windows machine works (`init`, `run`, the lock); CI is green on 3 operating systems.
 
 ## 19. Later (after M5)
 
@@ -568,7 +561,7 @@ hacktoberfest/
 
 Both add Gemma requests and time to every run.
 
-Re-checking still-open items for changes (docs fixed by someone else, a PR merged); pre-contribution message drafts; learning from merged or rejected PRs; running the LLM only when plugged in or idle; new API types (GraphQL, gRPC, AsyncAPI, OpenRPC, library/SDK docs via help requests); Up For Grabs as a seed; GitLab and Codeberg; a dashboard; Spectral lint; standalone executables.
+Re-checking still-open items for changes (docs fixed by someone else, a PR merged); pre-contribution message drafts; learning from merged or rejected PRs; new API types (GraphQL, gRPC, AsyncAPI, OpenRPC, library/SDK docs via help requests); Up For Grabs as a seed; GitLab and Codeberg; a dashboard; Spectral lint; standalone executables.
 
 ## 20. Hosted version (16 Oct)
 

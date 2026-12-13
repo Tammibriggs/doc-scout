@@ -36,7 +36,3 @@ backend = "atlas"               # DocScout's memory in Atlas collections: a cron
 [report]
 dir = "/tmp/docscout-reports"   # the website reads the picks from Atlas, not these files
 max_items = 30                  # as many as Gemma can review, so every accepted project is published that day
-
-[notifications]
-run_started = false             # no desktop on a server
-run_finished = false

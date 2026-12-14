@@ -153,7 +153,7 @@ DocScout ran with the fixes from 43965ee. Its clock was set to the round 1 start
 
 ## Round 3 (17 Oct): both sides updated
 
-The rules are in [METHOD.md](METHOD.md#round-3-17-oct-both-sides-updated). DocScout ran at `1aaec67` with Gemma 4 31B (26B when busy), and the agent followed the public skill ([skills/find-api-docs-to-contribute/SKILL.md](../../skills/find-api-docs-to-contribute/SKILL.md)). Both skipped the 33 projects graded or seen before. The grading was blind.
+The rules are in [METHOD.md](METHOD.md#round-3-17-oct-both-sides-updated). DocScout ran at `1aaec67` with Gemma 4 31B (26B when busy), and the agent followed the public skill as it was at the same commit ([skills/find-api-docs-to-contribute/SKILL.md](https://github.com/Tammibriggs/doc-scout/blob/1aaec6768e383a80be3ee2a9779c21f4d16960cf/skills/find-api-docs-to-contribute/SKILL.md)). Both skipped the 33 projects graded or seen before. The grading was blind.
 
 **DocScout's fixed run found nothing.** It checked 60 repos (69 looked at), 13 passed the health checks, and none was reported:
 - 10 have a project website that may hold their docs (traggo.net, misago-project.org, kuzzle.io…) and no help request. DocScout can't read websites yet (M4), so it reports those only when maintainers asked for help. Whether their API docs are really on those sites wasn't checked.

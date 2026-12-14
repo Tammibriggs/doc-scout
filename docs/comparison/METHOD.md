@@ -70,7 +70,7 @@ Both sides changed after round 2, so Test 2 runs again with the versions that ar
   - Gemma decides whether someone is already working on a gap;
   - install commands aren't counted as endpoints;
   - each pick leads with its biggest gap.
-- **The agent:** a Claude Code subagent (Claude Opus 5.5) given the public skill, [skills/find-api-docs-to-contribute/SKILL.md](../../skills/find-api-docs-to-contribute/SKILL.md), as a user of it would be:
+- **The agent:** a Claude Code subagent (Claude Opus 5.5) given the public skill as it was at `1aaec67`, [skills/find-api-docs-to-contribute/SKILL.md](https://github.com/Tammibriggs/doc-scout/blob/1aaec6768e383a80be3ee2a9779c21f4d16960cf/skills/find-api-docs-to-contribute/SKILL.md), as a user of it would be:
   - a shell, and the GitHub API through `curl` with the user's token (this laptop has no GitHub CLI);
   - it may read a project's homepage, docs site and wiki, but may not use web search;
   - it can't see DocScout's code, data or labels;

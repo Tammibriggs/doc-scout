@@ -5,6 +5,9 @@
   maintainers of a project you picked), ``done`` / ``ignore`` (hide a project from future
   reports), ``score`` (analyze one spec file or repo).
 - ``status``: a run in progress, the projects waiting for the model, and the recent runs.
+- ``evidence``: whether a pick's issues show that its docs gap costs users something (M8 step
+  8d), on demand: Gemma reads them with tools, and code checks its answers and decides.
+  ``--trial`` checks the trial's 23 projects as they were on 19 Nov 2026.
 - Until the next release: ``schedule uninstall`` removes the daily timer that versions before
   13 Dec 2026 could install, and ``run --if-due``, which that timer starts, does nothing.
 - Stage M0 checks: ``discover``, ``eval``, ``bench-llm``.
@@ -596,6 +599,83 @@ def _eval_llm(cfg: Config, args: argparse.Namespace, rows: list) -> int:
     return 0 if not result.stopped else 1
 
 
+def _cmd_evidence(cfg: Config, args: argparse.Namespace) -> int:
+    """M8 step 8d on demand: Gemma reads each pick's candidate issues with its tools; code checks the
+    answers and decides whether they show the docs gap costs users something."""
+    import re
+    from datetime import date, datetime, timezone
+
+    from docscout import tracing
+    from docscout.analyze import apitypes
+    from docscout.analyze.evidence_inputs import FileCache, cache_root
+    from docscout.find.sources import github_full_name
+    from docscout.llm import make_chat_client
+    from docscout.llm.base import LLMUnavailable
+    from docscout.run import evidence
+
+    trial = args.trial is not None
+    if trial == bool(args.repos):
+        print("Name the projects to check (OWNER/REPO), or use --trial for the trial's 23 projects.", file=sys.stderr)
+        return 2
+    if trial:
+        fixture = Path(args.trial) if args.trial else evidence.TRIAL_FIXTURE
+        if not fixture.is_file():
+            print(f"There's no trial file at {fixture}", file=sys.stderr)
+            return 2
+        repos: list[tuple[str, str | None]] = list(evidence.trial_projects(fixture, args.only))
+        if not repos:
+            print(f"None of {', '.join(args.only or [])} is in the trial.", file=sys.stderr)
+            return 2
+    else:
+        repos = []
+        for given in args.repos:
+            name = github_full_name(given) or given.strip().strip("/")
+            if not re.fullmatch(r"[\w.-]+/[\w.-]+", name):
+                print(f"Expected OWNER/REPO or a GitHub URL, got {given!r}", file=sys.stderr)
+                return 2
+            repos.append((name, None))
+    as_of = args.as_of or (evidence.TRIAL_AS_OF if trial else None)
+    if as_of:
+        try:
+            past = date.fromisoformat(as_of) < datetime.now(timezone.utc).date()
+        except ValueError:
+            past = False
+        if not past:
+            print(f"--as-of takes a day that's over, as YYYY-MM-DD; got {as_of!r}", file=sys.stderr)
+            return 2
+    rest = next((t for t in apitypes.enabled_types(cfg["api_types"]) if t.key == "rest"), None)
+    if rest is None:
+        raise ConfigError('the evidence step reads REST API docs: add "rest" to [profile] api_types')
+
+    llm_cfg = dict(cfg["llm"])
+    now = datetime.now(timezone.utc)
+    settings = evidence.Settings(as_of=as_of, max_threads=args.max_threads or int(cfg["evidence"].get("max_threads", 12)),
+                                 max_rounds=args.max_rounds or int(cfg["evidence"].get("max_rounds", 6)), run_id=evidence.new_run_id(now),
+                                 label=args.label or "", fresh=args.fresh)  # fmt: skip
+    provider = tracing.provider_name(llm_cfg)
+    about = {"trial": trial, "model": llm_cfg["model"], "fallback_model": llm_cfg.get("fallback_model") or None, "provider": provider}
+    client = make_chat_client(llm_cfg, api_key=cfg.secret(llm_cfg["api_key_env"]))
+    tracer = tracing.setup(cfg.secret("SENTRY_DSN"), environment="eval" if trial else "local", release=f"docscout@{__version__}")
+    data_root = data_dir() / "evidence"
+    print(f"Run {settings.run_id}{' (' + settings.label + ')' if settings.label else ''}: {len(repos)} project{'s' if len(repos) != 1 else ''}"
+          f"{' as of ' + as_of if as_of else ''}, with {llm_cfg['model']}{', traced in Sentry' if tracer.enabled else ''}\n", file=sys.stderr)  # fmt: skip
+    try:
+        with _github(cfg) as gh:
+            record, path = evidence.run(gh, rest, client, tracer, repos, settings=settings, provider=provider, now=now, data_root=data_root,
+                                        files=FileCache(cache_root()), about=about, say=evidence.print_err)  # fmt: skip
+    except LLMUnavailable as exc:
+        print(f"Stopped: {exc}\nWhat was done is saved in {data_root / 'runs' / (settings.run_id + '.json')}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(f"\nInterrupted. What was done is saved in {data_root / 'runs' / (settings.run_id + '.json')}", file=sys.stderr)
+        return 130
+    finally:
+        client.close()
+    lines = (evidence.trial_lines(record["picks"]) if trial else []) + evidence.totals_lines(record["totals"])
+    print("\n".join([*lines, f"Saved: {path}"]))
+    return 0
+
+
 def _cmd_bench_llm(cfg: Config, args: argparse.Namespace) -> int:
     from docscout.measure import bench
     from docscout.llm import make_client
@@ -728,6 +808,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--claims", default="tests/fixtures/m6/claims.json", help="the labeled claims (default: the M6 test set)")
     p.add_argument("--part", choices=["all", "help", "claims"], default="all", help="which questions to measure (default: all)")
     p.set_defaults(func=_cmd_eval_claims)
+
+    p = sub.add_parser("evidence", help="whether a pick's issues show its API docs gap costs users something (Gemma with tools; code decides)")
+    p.add_argument("repos", nargs="*", metavar="OWNER/REPO", help="the projects to check")
+    p.add_argument("--trial", nargs="?", const="", metavar="FILE", help="check the trial's projects, whose verdicts were settled by hand, as of 19 Nov 2026")
+    p.add_argument("--only", action="append", metavar="OWNER/REPO", help="with --trial: only this project (repeatable)")
+    p.add_argument("--as-of", metavar="YYYY-MM-DD", help="check the projects as they were at the end of that day; their inputs are saved and reused")
+    p.add_argument("--fresh", action="store_true", help="with --as-of: gather the inputs again instead of reusing the saved ones")
+    p.add_argument("--label", help='a name for the run, e.g. "before"')
+    p.add_argument("--max-threads", type=int, help="threads to read at most for each project (default: [evidence] max_threads)")
+    p.add_argument("--max-rounds", type=int, help="model calls at most for each thread (default: [evidence] max_rounds)")
+    p.set_defaults(func=_cmd_evidence)
 
     p = sub.add_parser("bench-llm", help="measure LLM speed and memory on this machine")
     p.add_argument("--runs", type=int, default=3, choices=[1, 2, 3])

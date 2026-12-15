@@ -30,6 +30,11 @@ class LLMUnavailable(LLMError):
     message, which says how to fix it; reports fall back to code-based results."""
 
 
+class LLMConnectionError(LLMUnavailable):
+    """The provider couldn't be reached: a wrong address, or the network down for now. A long
+    run whose model has answered before may wait and ask again (``docscout evidence`` does)."""
+
+
 class Review(BaseModel):
     project_type: ProjectType
     api_style: ApiStyle

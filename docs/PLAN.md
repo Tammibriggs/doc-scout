@@ -25,7 +25,7 @@ DocScout finds open-source projects that **(a)** serve an API, **(b)** have docu
 | **M5. macOS and Windows support** | The file lock on both, CI on 3 operating systems, `pipx` packaging, a fresh-install test on real machines. The launchd and Task Scheduler setup and notifications were dropped on 13 Dec 2026, with the daily schedule (section 14) | **After the deadline** | |
 | **M6. Open picks stay listed, and stay true** | Planned 6 Nov (section 21), after the website's list fell to 9: open picks listed with no age limit; a look for changes at every listed pick every 6 hours (one request per 30 picks; 60 until 15 Nov); the gap measured again when its docs change, health every 7 days; claims per gap, with open PRs measured instead of judged; Gemma checks that each help request asks for the measured work; bounty programs filtered. ✅ Steps 6a–6d built and passed (6–7 Nov), deployed 6 Nov. 6e: ✅ README, public skill and plan (7 Nov); ⏳ 3 days of runs; ⏳ the next 10 new help requests labeled | | After the deadline: steps 6a–6e |
 | **M7. A contribution skill and an open API** | Planned and built 16 Nov (section 22): a free, read-only JSON API with every open pick (`/api`), and a skill that helps a writer choose a pick, gather evidence of what the gap costs, and draft an issue proposing the work. ✅ Tried on real picks (16–19 Nov), up to the writer's choice: recommendations made before the evidence step kept falling apart, so on 19 Nov the skill was changed to check the evidence for every candidate before recommending, and to check prospects, the kind of work and each project's own rules (section 22). ✅ Deployed 16 Nov. ✅ Most of the misreads it listed fixed by M8 step 8b (deployed 19 Nov). ✅ Merged with the public skill on 14 Dec into one skill, `find-api-docs-to-contribute`: DocScout's picks first, and a search of GitHub offered when none fits (section 22). ⏳ Try the draft step; evidence in DocScout itself (M8) | | After the deadline |
-| **M8. Evidence first** | Planned 19 Nov (section 23), after the skill's trial showed that what makes a pick worth taking is evidence that the current docs cost users something, which the measured gap doesn't predict: DocScout finds the issues that show it, Gemma reads them and code checks them; picks with strong evidence rank first, unless their project has slowed; the card and the API show the evidence, and each real use of the contribution skill is compared with it. Checked on the 310 live picks: 3 searches a pick find all 6 of the trial's evidence issues. ✅ Step 8b built on branch `m8-evidence` and merged into `main` to deploy (19 Nov): projects that have slowed rank lower, the kind of work is a filter, and the trial's misreads are fixed, each checked on its repo. ✅ Step 8c built (19 Nov, branch `m8-evidence`): every listed pick's candidate threads are found and stored at each re-check, not shown yet; the trial's 6 known issues are all kept. ✅ 8b deployed 19 Nov. ⏳ Deploy 8c and a fix to 8b's rule for copied-in specs (found on the first live run); the second test set (8a); steps 8d–8f | | After the deadline |
+| **M8. Evidence first** | Planned 19 Nov (section 23), after the skill's trial showed that what makes a pick worth taking is evidence that the current docs cost users something, which the measured gap doesn't predict: DocScout finds the issues that show it, Gemma reads them and code checks them; picks with strong evidence rank first, unless their project has slowed; the card and the API show the evidence, and each real use of the contribution skill is compared with it. Checked on the 310 live picks: 3 searches a pick find all 6 of the trial's evidence issues. ✅ Step 8b built on branch `m8-evidence` and merged into `main` to deploy (19 Nov): projects that have slowed rank lower, the kind of work is a filter, and the trial's misreads are fixed, each checked on its repo. ✅ Step 8c built (19 Nov, branch `m8-evidence`): every listed pick's candidate threads are found and stored at each re-check, not shown yet; the trial's 6 known issues are all kept. ✅ 8b deployed 19 Nov. ✅ Step 8d's agent built as a command, `docscout evidence`, with traces in Sentry (14 Dec, branch `m8-evidence`; section 23). ⏳ Deploy 8c and a fix to 8b's rule for copied-in specs (found on the first live run); the second test set (8a); the fixes the trial's run after calls for, then another run (14 Dec: the run after gave "strong" to 2 of the 20 others, against 14 of 19 in the run before, once an issue counted only when code or the project confirms it) (8d); 8d in the look runs, then 8e–8f | | After the deadline |
 
 **If the schedule slips:** the "if time allows" items go first, then M2 shrinks to first steps only. M1's must-ship items stay, because without them the tool can't tell you what to fix.
 
@@ -492,19 +492,21 @@ hacktoberfest/
   docs/ PLAN.md ✅  comparison/ METHOD.md ✅ RESULTS.md ✅ skill/SKILL.md ✅ (as tested; frozen)
   skills/find-api-docs-to-contribute/SKILL.md ✅   # the skill (M7, section 22): DocScout's picks first or a search of GitHub, then the evidence and the issue
   docscout/
-    cli.py ✅  __main__.py ✅  errors.py ✅      # init set profile run status draft done ignore score discover eval bench-llm · schedule uninstall (until the next release)
+    cli.py ✅  __main__.py ✅  errors.py ✅      # init set profile run status draft done ignore score evidence discover eval bench-llm · schedule uninstall (until the next release)
+    tracing.py ✅                                # traces of `docscout evidence` in Sentry, optional (M8 8d)
     settings/ config.py ✅ profile.py ✅ languages.py ✅ setup_wizard.py ✅ default_config.toml ✅
     find/     discover.py ✅ github.py ✅ health.py ✅ classify.py ✅ evidence.py ✅ prospects.py ✅ (M8: name clashes)
               sources/ awesome_selfhosted ✅ repo_search ✅ help_requested ✅ code_search ✅
     analyze/  tree.py ✅ gaps.py ✅ elsewhere.py ✅ checks.py ✅ scoring.py ✅ safe_yaml.py ✅ pr_measure.py ✅ (M6) user_evidence.py ✅ (M8)
+              evidence_inputs.py ✅ spec_search.py ✅ evidence_verdict.py ✅ (M8 8d: what the agent reads, its searches, code's checks and verdict)
               apitypes/ base.py ✅ rest.py ✅ openapi.py ✅ rest_prose.py ✅     # graphql.py, grpc.py, … (later)
-    llm/      base.py ✅ ollama.py ✅ openai_compat.py ✅ memory.py ✅ review.py ✅ draft.py ✅ claims.py ✅ help_requests.py ✅ (M6)
-    run/      pipeline.py ✅ db.py ✅ lock.py ✅ report.py ✅ sanitize.py ✅ status.py ✅ watch.py ✅ keep_open.py ✅ (M6)
+    llm/      base.py ✅ ollama.py ✅ openai_compat.py ✅ memory.py ✅ review.py ✅ draft.py ✅ claims.py ✅ help_requests.py ✅ (M6) evidence_agent.py ✅ (M8 8d)
+    run/      pipeline.py ✅ db.py ✅ lock.py ✅ report.py ✅ sanitize.py ✅ status.py ✅ watch.py ✅ keep_open.py ✅ (M6) evidence.py ✅ (M8 8d: `docscout evidence`)
               old_timer.py ✅ (removes an earlier version's daily timer, until the next release)
     measure/  evaluate.py ✅ reclassify.py ✅ llm_eval.py ✅ bench.py ✅ claims_eval.py ✅ (M6: `docscout eval-claims`)
     hosted/   picks.py ✅ atlas.py ✅ atlas_store.py ✅ billing.py ✅ web.py ✅ search.py ✅ job.py ✅ templates/index.html ✅ (section 20)
     (M4: find/safe_fetch.py)
-  tests/ ✅ 320 tests (271 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · test_skills.py checks the skill's frontmatter and the API's link to it ✅ · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅ · fixtures/m8/evidence.json (the trial's verdicts) ✅
+  tests/ ✅ 354 tests (305 and 14 skipped without the `hosted` extras and mongomock) · test_store_contract.py runs every store behavior against SQLite and Atlas · test_skills.py checks the skill's frontmatter and the API's link to it ✅ · fixtures/specs, fixtures/readmes, fixtures/labeled_repos.csv ✅ · fixtures/m6/ (M6's test set) ✅ · fixtures/m8/evidence.json (the trial's verdicts) ✅ · test_evidence_agent.py (M8 8d: the agent with a stand-in model, code's checks, the trace's shape) ✅
 ```
 
 ## 17. Risks
@@ -939,7 +941,7 @@ What this means:
 
 At the top of "Best first", a writer finds picks where users' issues show that the current docs cost them something, each with the issues to cite. A wrong "strong" is rare, and visible enough to fix.
 
-- **The trial's 23 projects:** the 4 strong get "strong", and none of the 19 others does.
+- **The trial's 23 projects:** the 4 strong get "strong", and none of the 19 others does. Since 14 Dec OpnForm is expected "some" (the trial file's `expected`): its only second sign, pull request #1314, is gone from GitHub. So 3 get "strong", and none of the 20 others.
 - **20 random picks, labeled before any prompt is written** (8a): none labeled "met" or "none" gets "strong", and at least 3 in 4 of those labeled "strong" do.
 - **Every quote** is found in its thread by code, and every "the reference lacked it" links to the file as it was that day.
 - **The top 10:** in a blind grading, you'd act on more of them with evidence first than without.
@@ -958,7 +960,7 @@ At the top of "Best first", a writer finds picks where users' issues show that t
 
 **2. Read the thread (code)** ✅ (19 Nov). The title, the asker's text (up to 1,200 characters), the first 8 replies (500 each), labels someone else added, and linked pull requests: one GraphQL request per 5 threads. No logins are stored: in each thread, people are p1 (the asker), p2 and so on, each marked as the team or not, and @-mentions in the text become "@someone".
 
-**3. Gemma's question, one per thread.** With the thread and the pick's measured gaps, Gemma answers:
+**3. Gemma's question, one per thread** (since 14 Dec an agent that looks the fact up with tools first: "Step 8d, the evidence agent", below). With the thread and the pick's measured gaps, Gemma answers:
 - what kind of issue it is: a question a fact in the docs answers, a bug, a feature request, or something else;
 - what the asker needed: an endpoint or field, named as in the spec when it can be, and the kind of fact (what it means, its format, an example, what it's called, what it does, how to do a task);
 - whether it worked as designed, quoting the answer that says so;
@@ -969,12 +971,13 @@ Code checks that every quote is in the thread, as for help requests (section 21,
 
 **4. Did the reference lack it then, and does it still? (code, where it can)**
 - **When the issue names an operation or field in a spec:** measure that spec now and at the commit before the issue (`commits?path=FILE&until=DATE&per_page=1`, then the file), with the same scorer, and check that the check fitting the fact (a description, a parameter or field description, an example) failed then and fails now. When the issue is about another spec in the repo, as Ampache's is, measure that one. Files are cached per commit.
+- **When code can't check it** (decided 14 Dec, after the trial's run before changes): Gemma names no entry, or the entry has the kind of fact asked about, so only its words could leave the fact out. Gemma's word alone then makes the issue "some" at most. It counts only when the project confirms it: someone from its team invited the pull request or said the docs don't cover it, about API docs that already existed when the issue was opened (the spec Gemma named, else the docs DocScout measured). An issue the project confirmed, opened before those docs, is history. In the run before, all 19 issues that counted did on Gemma's word alone ("Step 8d, the before run").
 - **Guides:** search the repo's Markdown docs for the name. A fact a guide states but the spec doesn't counts only when the asker wanted it in the spec or the reference built from it, as in Ampache #3935. Otherwise the demand was met.
-- **Docs DocScout can't read** (a separate site, until M4): the thread has to show it, with someone saying the docs don't cover it, as in Donetick #628 ("The documentation is not complete"). Otherwise the issue counts as "some" at most.
+- **Docs DocScout can't read** (a separate site, until M4): the thread has to show it, with someone from the project saying the docs don't cover it or inviting the pull request (since 14 Dec; before, anyone, as in Donetick #628, where another user wrote "The documentation is not complete"). When those docs were added can't be checked there. Otherwise the issue counts as "some" at most.
 - **Demand met:** the fact is documented now, or a pull request linked to the issue changed the docs. That's history, not evidence, but it shows the maintainers act on docs requests, which the card says.
 
 **5. The verdict, decided by code.**
-- **An issue counts** when it's a question a fact in the docs answers, about something that worked as designed, the reference lacked the fact then and still does (4), there was a visible cost, and every quote checks out.
+- **An issue counts** when it's a question a fact in the docs answers, about something that worked as designed, the reference lacked the fact then and still does (4: confirmed by code, or by the project), there was a visible cost, and every quote checks out.
 - **Strong:** at least one issue counts, plus one of:
   - a second counting issue from someone else;
   - a maintainer invited a pull request for the work;
@@ -983,7 +986,7 @@ Code checks that every quote is in the thread, as for help requests (section 21,
   - the asker says they looked in the docs, or asks for the fact to be added there;
   - an outside contributor's docs fix merged in the last year.
 
-  On the trial's cases this gives "strong" to Gokapi (a maintainer invited the pull request), Ampache (the asker wanted it in the spec), OpnForm (an outside docs fix merged with thanks) and Donetick (two issues, and replies pointing to the source and the Swagger page). 8d confirms it.
+  On the trial's cases this gives "strong" to Gokapi (a maintainer invited the pull request), Ampache (the asker wanted it in the spec), OpnForm (an outside docs fix merged with thanks) and Donetick (two issues, and replies pointing to the source and the Swagger page). 8d confirms it. The run before changes (14 Dec) gave "strong" to 14 of the other 19 as well ("Step 8d, the before run").
 - **Some:** an issue counts without a second sign, or the reference couldn't be checked. Shown, not ranked.
 - **History:** the demand was met. **None:** nothing counts.
 
@@ -1021,7 +1024,7 @@ Code checks that every quote is in the thread, as for help requests (section 21,
 **12. Limits.**
 - **GitHub:** 3 searches a pick, 4 with Discussions, at each re-check, and one request per 5 threads read, again only when a thread changed (measured 19 Nov: 1,419 requests for all 310 picks, below); up to 2 per issue that names something in a spec (8d).
 - **Gemma:** `[evidence] questions_per_run`, 15 in each look run and none in the main run, which already takes 1½–2¼ hours. New picks are checked in the next look, within 6 hours, then the top of the list, then the rest: 45 questions a day, so the first pass takes 10–15 days. Gemma's free-tier limits are shown only in AI Studio. A question that fails waits ("not checked yet"), never a guess.
-- **Website only** at first, as for M6's look (section 21, 8): the laptop's `e2b` takes about 50 s a question.
+- **Website only** at first, as for M6's look (section 21, 8): the laptop's `e2b` takes about 50 s a question. Since 14 Dec, `docscout evidence` also runs it on a laptop with a hosted Gemma, on demand (below).
 
 ### Build order
 
@@ -1032,7 +1035,7 @@ Each step can ship on its own.
 | **8a. Test sets** | The trial's 23 projects and their verdicts, with the issues, as `tests/fixtures/m8/evidence.json` (names replaced, as in M6's claims). A second set: the candidate issues of 20 random picks, labeled before Gemma's question is written, a first pass by the contribution skill, then you settle every "strong" and "unsure". ✅ Done on 19 Nov: the searches and the filter keep all 6 known issues. ✅ The trial's set written (19 Nov, no usernames). ⏳ The second set, from 8c's candidates | Labels agreed |
 | **8b. A truer "Best first", without Gemma** | Prospects (8) and the kind of work (9). The trial's misreads that change a ranking: specs that aren't the public API (an internal service, `specs/…/contracts/`, `.tmp/`), more signs of a generated spec (an export script, a drift test), help requests that are assigned or waiting on other issues, "CLA" matched where the text says there's none, and AI policies matched from unrelated lines. ✅ Built 19 Nov (below) | ✅ Every slowed pick of the 310 named with its numbers; each misread fixed on the case it came from, except two that code can't see (below) |
 | **8c. Candidates, in code** | The searches, filter, order and cap, reading threads, the look's trigger. Stored with the pick (`details.evidence`), not shown yet. ✅ Built 19 Nov (below), at each re-check instead of the look's trigger | ✅ The cap keeps the 6 known issues; ✅ the cost measured over all picks; ⏳ on the 20 random picks, the title filter drops no issue labeled as counting (needs the second test set) |
-| **8d. The verdict** | Gemma's question, the checks of step 4 and the verdict, on the card and in the API with the filter; "What needs doing" and the first steps follow the evidence | The trial set and the random set as in the goal; every quote found; 3 days of runs within the limits |
+| **8d. The verdict** | Gemma's question, the checks of step 4 and the verdict, on the card and in the API with the filter; "What needs doing" and the first steps follow the evidence. ✅ The agent, the checks and the verdict built as a command, `docscout evidence`, with traces in Sentry (14 Dec, below). ✅ The trial's run before changes (14 Dec): the exit check failed, with 14 of the 19 others "strong" (below). ✅ The fixes (14 Dec): an issue counts only when code or the project confirms it, and a dropped connection is waited out. ✅ The run after them (14 Dec, after a first try that got Google's 402 on every call; a 402 now ends the command): the exit check failed again, with 2 of the 20 others "strong" (below). ⏳ The fixes it calls for, and another run; the look runs, the card and the API | The trial set and the random set as in the goal; every quote found; 3 days of runs within the limits |
 | **8e. Evidence first** | The switch, once every listed pick has been checked | The blind grading of the top 10; no "strong" that a comparison with the skill rejected (11); the free 3 checked by hand for the first week |
 | **8f. Outcomes** | Who fixed the docs of picks that leave (10); the README. The skills don't change | Who fixed the docs recorded for every pick that leaves as "docs fixed" in the first month |
 
@@ -1072,19 +1075,115 @@ Run read-only over all 310 live picks, as a re-check would:
 - **What it stores:** 2.5 MB for all 310 picks: a median of 3.6 KB a pick, 25 KB at the 90th percentile, 41 KB at most.
 - **For 8d:** Gemma would face up to 1,076 threads in its first pass, more than 45 questions a day clears in the planned 10-15 days. So it reads each pick's threads best first and stops once the evidence is strong, and a pick with no thread that counts after its first few is left at "none" until a thread changes.
 
+### Step 8d, the evidence agent, as built (14 Dec)
+
+Built first as a command, `docscout evidence OWNER/REPO …`, run on a laptop with a hosted Gemma, so it can be measured and its traces studied before it runs in the website's look runs (decided about 20 Dec). Nothing on the website changes yet. Code: [llm/evidence_agent.py](../docscout/llm/evidence_agent.py), [analyze/evidence_inputs.py](../docscout/analyze/evidence_inputs.py), [analyze/evidence_verdict.py](../docscout/analyze/evidence_verdict.py), [analyze/spec_search.py](../docscout/analyze/spec_search.py), [run/evidence.py](../docscout/run/evidence.py), [tracing.py](../docscout/tracing.py).
+
+- **The agent.** Each candidate thread is one agent run. Gemma 4 31B (Google's endpoint; the 26B answers when it can't) reads the thread, looks the fact up with tools, and answers by calling `submit_answer` with point 3's answers and quotes. The tools only search files code fetched for the pick, at its commit: `list_specs`, `search_spec` (operations, parameters and fields, named as the scorer names them, with their descriptions, values and whether they have an example) and `search_guides` (the README and the Markdown docs, in passages of up to 500 characters, searched only on the words they show). Gemma can't make DocScout fetch anything else.
+- **Limits.** At most 6 model calls a thread (`[evidence] max_rounds`): about 4 lookups and the answer, and the last call offers only `submit_answer`. An answer code can't read is sent back with what to fix, and an answer written as text gets one reminder. A failed model call ends the thread ("error", printed with the provider's failure, as "no answer: LLM provider error 503"), and a model that can't be used at all (a bad key, or a provider that wants payment first, 402) ends the command. A dropped connection is waited out once the model has answered in the run (30 s, 2 minutes, then 5), and ends the command only after that; before any answer it ends the command at once, since the address may be wrong (14 Dec).
+- **Gemma 4 calls tools on Google's endpoint**, tested 13 and 14 Dec: a `search_spec` call with an id, and its thinking in `<thought>` tags inside the text. The endpoint counts the thinking only in `total_tokens`, so DocScout works it out (14 Dec: 81 in, 17 out, 153 in all, so 55 thinking). The first call that day got "503, high demand"; the retry 5 seconds later answered, in 38 seconds.
+- **Code checks and decides**, as in points 4 and 5. Each quote must be where it belongs: the asker's in the asker's text, a reply's in the replies, an invitation in the team's replies, the docs' quote in the spec or a guide. A quote that isn't there is dropped, and counted. The spec entry Gemma names is checked now and at the last commit that changed its file before the thread was opened. A pick's threads are read best first, and reading stops once its evidence is strong.
+- **Pinned to a day, for the evals.** `--as-of DAY` checks each project as it was at the end of that day: the commit, its files, and the threads. 8c now leaves out threads opened later, and replies, labels and merges that came later; edits made since can't be undone, and the labels used for ordering are today's. The inputs are saved the first time (a snapshot), so the runs before and after a change read the same threads and files (`--fresh` gathers them again). `--trial` checks the trial's 23 projects as of 19 Nov and compares the verdicts with the trial's.
+- **Two issues from the same person** don't make a second sign: 8c now stores each asker as a hash of the repo and the login, so code tells people apart without keeping logins, and the hashes can't be matched across repos.
+- **Traces in Sentry** (optional: the `tracing` extra and `SENTRY_DSN`). Each pick is one trace: the GitHub requests that gather it, then for each thread an `invoke_agent` span holding a `chat` span per model call and an `execute_tool` span per lookup, then code's check of the answer. The spans follow Sentry's conventions for agents (`gen_ai.*`): the prompt and each message, tool calls and results, tokens with the thinking counted apart, and tool errors and unreadable answers marked as errors. The SDK adds no headers to GitHub's or Google's requests and records none, so no key is sent, and no logins are in the threads.
+- **Each run is saved** in DocScout's data folder (`evidence/runs/`), with every answer, check, model call and lookup. The command prints totals: model calls, retries and the fallback's answers, lookups and their errors, quotes found and dropped, tokens, and times.
+
+**What changes in this plan:**
+- Decision 7 ("the website only at first") no longer holds: the command runs the agent on a laptop, with a hosted Gemma rather than the laptop's e2b. The website's look runs are still where every pick would be checked (decided about 20 Dec).
+- Decision 3 needs restating: a thread now takes up to 6 model calls, not one question, so "15 questions per look run" would mean 15 threads, up to 90 calls.
+
+### Step 8d, the before run (14 Dec)
+
+The trial's 23 projects as of 19 Nov, with the code as built and Gemma 4 31B on Google's API (`docscout evidence --trial`). It ran in two parts: a dropped connection ended the first after 11 projects (a connection error ends the command, without a retry), and the other 12 ran again with `--only`. The saved runs are `20261214-0342-794c` and `20261214-0511-bf15`, and the traces are in Sentry (`tammibriggs/docscout`).
+
+**The exit check failed.** All 4 strong picks got "strong", and so did 14 of the 19 others: the 4 the trial calls history, and 10 of the 15 it calls none (1 got "some" and 4 "none", 3 of them with no threads to read). Only Gokapi's "strong" rests on the thread the trial found (#411). Ampache, OpnForm and Donetick got theirs from other threads.
+
+**What the traces show:**
+- **19 threads counted, none on a check code made.** 16 named no spec entry, and code counted them on Gemma's "the docs don't state it" after a search ("searched, no spec entry named"). Point 4 doesn't allow that: a thread code can't check is "some" at most. Most aren't about the project's API reference: server settings (godoxy #63, wildduck #327, owntracks #214), a command-line script (Ampache #2674), a plugin API (bareos #1962), internal APIs (OpnForm #610, dittofeed #1471, neuronpedia #177), the app's behavior (gaia #4429). Others were met since (bull-board #806, where Gemma's searches found 8 entries in the reference generated in Sep 2026; tugtainer #87) or ask about endpoints since replaced (TeamPass #1665, from 2017).
+- **The other 3 named an entry that has a description now** (Gokapi #411, dagu #534, eudi #181; Gokapi's has an example too, and Gokapi's and eudi's had the description when the thread was opened). Code counted them as "lacked a description then and still does", which isn't true: a bug. When the entry passes the check that fits the fact, whether its words state the fact is Gemma's judgment.
+- **Old threads come first.** Candidates are ordered by a docs-like title and replies, not age, and reading stops at the first strong evidence, so the first thread that counts decides. 5 of the 19 counting threads are from 2017–2021. Ampache's #2674 (2020) came before the trial's #3935, and OpnForm's #610 (2024) before #954 (11th).
+- **A second sign is nearly always there.** 14 of the 20 picks with threads read had an outside contributor's docs fix in the year before, often a small one (Donetick #582, "nit: remove trailing whitespaces in README"), since picks are chosen for merging outside pull requests. For 5 "strong" picks it was the only sign. Most docs questions also carry `asked_in_docs` or `pointed_to_docs`.
+- **Smaller:** a quote of 2 words is dropped, so dagu's "Doc: <link>", pointing to the answer on its docs site, didn't count as a sign. That site isn't in the repo, and the 30 Markdown files read were mostly design notes and agent skill files. OpnForm's outside fix #1314 is gone from GitHub (404), so the trial's second sign for OpnForm can't be seen.
+
+**Point 4 as written**, applied to the answers already given (no new calls): no thread counts, so no wrong "strong", but the 4 strong picks drop to "some" on the threads read, each having stopped after its first. They would read on, and the run after the fixes shows whether they get back. Gokapi's need, workflow examples (the trial's note), is one code's checks can't see: the endpoint Gemma named has a description and an example.
+
+**Time and cost.** 57 threads read in 5 h 21 min. 176 model calls (148 by the 31B, 28 by the 26B fallback): 73 s at the median and 238 s at the 95th percentile, 96% of the run's time. 102 calls needed a retry (the free tier's "503, high demand", up to 8 attempts over both models), and 3 failed after every retry, losing 3 threads ("error"; the line printed says "Gemma gave no answer", while the saved run has the 503 or the timeout). 126 lookups, none failed. 54 answers, none unreadable or in text. 88 quotes found and 9 dropped. Tokens: 576,534 in, 70,168 out, 77,011 thinking. A pick took 12 minutes at the median and 45 at most (dittofeed). Google charges nothing for these calls: its price list gives Gemma 4 as "Free of charge", with no paid price (read 14 Dec). Sentry showed $0 that morning, the price models.dev lists for Google's Gemma 4, and $0.16 by that night ("Step 8d, the run after"). Google's bill is to be confirmed against the account's balance (its cost reports can take a day). At OpenRouter's price for the 31B ($0.20 in and $0.40 out per million tokens, thinking counted as output) these tokens would cost about $0.17. Once Google returned `finish_reason: malformed_response` with no output, and the agent went on to its next call.
+
+**In Sentry** every trace arrived, also through a moment when Sentry's address didn't resolve (the SDK retried), and the counts match the saved runs: part 2's 131 model calls, 524,093 tokens, 92 lookups and 42 answers. The fallback's answers show as `gen_ai.response.model` 26B under a 31B request, and the failed calls and the stopped pick are marked as errors.
+
+**Decided 14 Dec, and built:**
+- A thread counts only when code or the project confirms it (point 4). This fixes the bug too: an entry that has the kind of fact asked about is no longer counted as lacking it.
+- A dropped connection is waited out, and a provider's failure is reported as one.
+- A provider that wants payment first (402) ends the command, like a bad key (below).
+- OpnForm is expected "some" (the trial file's `expected`), since #1314 is gone.
+
+Applied by the new code to this run's answers: no wrong "strong" (14 before). Gokapi stays "strong", now because its maintainer invited the pull request. bull-board, tugtainer and nextcloud/forms become history, since their API docs were first committed after the thread (8 Sep 2026, 25 Sep 2026 and 7 Oct 2024, against threads of 2024, 2025 and 2020). OpnForm gets the "some" it's expected to, and the rest get "some" or "none". Ampache and Donetick drop to "some" on the 1 thread each read, and read on in the run after. Donetick may stay there: its #628 says the docs aren't complete, but another user said it, not the project. The thread order and the outside docs fix as a second sign stay as they are until the run after shows whether they matter.
+
+**The first try at the run after** (`20261214-1038-82a5`, 14 Dec) holds no answers. Google answered all 178 calls with 402, "Your prepayment credits are depleted", and the run went through the 23 projects in 1 min 14 s, failing every thread, since a 402 was then one failed call. The key's Google project is paid for by a prepaid billing account, and Google's billing page says that when the balance reaches $0, every key of every project linked to the account stops with 402 until credit is added. A 402 now ends the command. The run was started again on 14 Dec, once credit was added.
+
+### Step 8d, the run after (14 Dec)
+
+The trial's 23 projects again, from the same saved inputs, with the 14 Dec fixes (`docscout evidence --trial --label after`). It ran in one part, 15:35–22:14 UTC: saved run `20261214-1535-f24d`, traces in Sentry.
+
+**The exit check failed again, by less.** Gokapi, Ampache and Donetick got "strong", and so did 2 of the 20 others (14 of 19 in the run before): TeamPass, which the trial calls history, and godoxy, which it calls none. OpnForm got the "some" it's expected to. The trial's verdict → DocScout's: strong → strong 3; some → some 1; history → history 1, some 2, strong 1; none → none 4, some 10, strong 1.
+
+**Three threads decided the "strong" verdicts that are wrong, or right for the wrong reason:**
+- **TeamPass #4556** (Jan 2025) reports a bug, and its asker adds that the docs miss "information about tags parameter". Gemma named `ItemCreateBody.tags` in `app/api/openapi.json`, which has no description, and code counted it as lacking one then and still. But that spec was first committed after the thread ("no spec" then), so it isn't what the asker read. The API page in the repo states it now (`docs/api/api-basic.md`: "Tags separated by spaces or commas. Each tag is lowercased and capped at 30 characters."), and the trial calls that page thorough. Gemma's one search for it, `search_guides` with "tags", matched 19 passages and showed it 5, ordered by folder depth, file and line: the README's feature list, Docker image tags twice, the API page's contents and a response table. The answer was 7th. TeamPass's only second sign was an outside fix to other docs (#5412, "Document Secure Send deployment hardening").
+- **Ampache #4157** (Apr 2025) counted the same way: `docs/openapi-6.json` was first committed after it. Its asker read the website's API pages, and the thread ends "Closing, as the documentation has been updated"; the trial lists it among the threads "fixed in Markdown". The trial's own thread, #3935, got "some": Gemma named no spec entry, and its quote of the guide joined line 38 to line 46 with ";", so code didn't find it. Found, it would still be "some" under decision 10: the guides state the fact now, and whether the spec leaves it out is Gemma's word. The spec #3935 is about, the v8 `docs/openapi.json`, isn't one DocScout lists for Ampache: it lists the older `openapi-6.json`, and Jellyfin's and OpenSubsonic's.
+- **godoxy #213** (Mar 2026) counts by the rule as written. Its asker couldn't work out how to authenticate a curl call to `GET /route/by_provider` ("the documentation is a bit unclear on this"), and code confirmed the endpoint had no example then and has none now; the spec has no security scheme either. The trial rejected it as "A single question": closed within 2 hours, and its second signs are the asker's own words and an outside fix (a Chinese translation of the README).
+
+**Smaller:**
+- 10 of the 15 projects the trial calls none got "some". 33 threads ended "some", most as "Gemma found no answer in the docs DocScout can read" or "whether the docs state it couldn't be checked". "Some" isn't ranked, but on a card it would read as evidence: to settle before the card shows it.
+- Fewer threads counted, so reading seldom stopped early: 149 threads read, against 57.
+- Google returned `finish_reason: malformed_response`, with no output, for 28 calls in 19 threads (once in the run before): 91,171 input tokens and 18 minutes spent for nothing, and one of the thread's 6 rounds each. Donetick #363 and bull-board #1153 lost 4 of their 6.
+- 1 answer came as text, and the reminder brought it back (nextcloud/forms #3027).
+
+**Time and cost.** 149 threads in 6 h 39 min: 2.7 minutes a thread, against 5.6. 476 model calls (467 by the 31B, 9 by the 26B): 13 s at the median and 110 s at the 95th percentile (73 and 238 before). 29 calls needed a retry, against 102: 19 for "429, too many requests" and 10 for timeouts. The timeouts took 3.1 of the 6.7 hours. A timed-out call is asked 3 more times on each model (180 s each, the config's limit: 13 min 25 s a model), and in 9 of the 10 the 31B timed out all 4 times; once, its second try answered. The 26B then answered 6 of the 9, and 3 threads were lost (Ampache #2624, 58 minutes; nextcloud/forms #1085; dittofeed #545). Of the 447 calls answered at the first try, none took over 178 s. 352 lookups, none failed; 146 answers; 283 quotes found and 24 dropped. Tokens: 1,580,976 in, 217,628 out, 190,225 thinking. A pick took 13 minutes at the median and 69 at most (Ampache). The connection dropped once (15:55 UTC), and the agent waited it out (30 s, then 2 minutes); in the run before, a dropped connection ended the first part. At this pace 15 threads add about 40 minutes to a look run, or about 20 without the timeouts, against the goal's 15 (decision 3, to settle about 20 Dec).
+
+**Cost.** Sentry now prices this run at $0.47 and the run before at $0.16, at OpenRouter's price for the 31B ($0.20 and $0.40 per million tokens, thinking counted as output). The same spans of the run before showed $0 that morning, so Sentry prices spans when they're queried, from its current list: an estimate, not Google's bill. Google's price list gives Gemma 4 as free; the account's balance after the run is to be checked.
+
+**In Sentry** all 149 agent runs arrived, each its own conversation, with the 146 answers and the 3 failures, and the tokens match the saved run but for 2 spans: neuronpedia #263's third model call (7 s) and its `list_specs` lookup, at 18:55 UTC, are missing, for a reason not found yet. Sentry's address didn't resolve for a moment at 15:55 UTC, but nothing from then is missing.
+
+**What the fixes did.** The counting rule took the wrong "strong" from 14 to 2; the dropped connection was waited out; a failed call names the provider's failure ("no answer: the LLM provider didn't answer in time"); no 402 came.
+
+**Read in Sentry (15 Dec).** The exit check is in Sentry too: the picks' spans grouped by `docscout.expected` and `docscout.verdict` give the table the run printed, for both runs. Where the time went, from the run's spans:
+- Waiting for Google, one call at a time. The 497 lookups took 40 s in all.
+- The 403 model calls under a minute took 1.8 hours, the 62 between 1 and 3 minutes 1.7 hours, and the 10 timeouts 3.1 hours. Both bands write about 31 tokens a second, so the slow calls are slow because they write more (2,899 tokens at the median, against 328).
+- The 5 slowest calls that answered (154 to 178 s) each thought for 19,000 to 23,000 characters before a short answer, saying "Wait" 14 to 26 times. In 4 of them the field they turned over most was `docs_state_it` (8 to 22 times), as in "If I mark `docs_state_it` as "yes", I am essentially saying "this thread is not evidence"".
+- In 4 of those 5 the thinking came back as text opening `<thought` and a line break, which `split_thought` doesn't recognise. So Sentry shows it as the answer's text and counts no reasoning tokens for it.
+- Timed-out calls record no tokens, so whether they are the same thinking run past 180 s isn't known.
+- By outcome: threads that ended "no" took 2.8 hours (96), the 3 lost threads 1.9, "some" 1.2 (33), "met" 0.6 (12) and "counts" 0.1 (5).
+
+Reading at most 6 threads a pick would save 1.7 hours but changes 3 picks' results, OpnForm's among them (expected "some" from its 8th thread), so it isn't proposed.
+
+**Proposed 14 Dec (to decide):**
+1. An issue opened before the spec it names existed is checked as one code can't check: "some" at most, or history when the project confirms it (decision 10's rule for API docs added after the thread). TeamPass #4556 and Ampache #4157 become "some".
+2. `search_guides` says how many passages matched when it shows only some, so Gemma can add words.
+3. An outside docs fix stops being a second sign; the card still shows it. 14 of the 20 picks read in the run before had one, since picks are chosen for merging outside pull requests, and it was TeamPass's only sign. No pick the trial calls strong needs it now that OpnForm is expected "some".
+4. A second sign comes from someone other than the asker: the team's invitation, a reply pointing to the docs, someone else's label or a second asker's issue. The asker's own words stay on the card. godoxy becomes "some", as the trial's "A single question" says; Gokapi (the owner's invitation) and Donetick (a reply pointing to the Swagger page, and a docs label) stay "strong".
+5. After a timed-out call the 26B is asked at once, at most twice, in place of 3 more tries on the 31B (9 of the 10 timed-out calls failed all 4 there). In this run that would have saved about 1.9 hours and lost no thread. (Replaces 14 Dec's "asked once more", which saved about 1.5.)
+6. The prompt says `docs_state_it` is about today's docs only, and that code works out what it means for the verdict.
+7. Picks run 3 at a time, each in its own trace. Google's limits decide whether that holds: 19 calls got a 429 even one at a time. With 5, this run would have taken about 1.5 hours.
+8. Tracing reads `<thought` with a line break as thinking.
+
+If 6 doesn't shorten the thinking enough, the next step is Gemma 4's thinking turned off (Google's "minimal" level), tried on a few picks first, since it may cost quality.
+
+On this run's answers, 1, 3 and 4 leave no wrong "strong", with Gokapi and Donetick "strong" and Ampache "some" on the 6 threads it read; it would read its other 6 in another run. If none of them counts, Ampache can't get "strong" under decision 10, and whether to expect "some" for it, as for OpnForm, is to decide then. These rules are now tuned on the trial's 23 projects: the 20 random picks (8a) are what show whether they hold.
+
 ### Risks
 
 | Risk | What limits it |
 |---|---|
-| A wrong "strong" puts a pick at the top, and in the free 3 | Code decides the verdict from quotes it has checked; a second sign is required; the random set; the switch; the free 3 checked by hand for the first week; `not_evidence` removes an issue at once |
+| A wrong "strong" puts a pick at the top, and in the free 3 | Code decides the verdict from quotes it has checked; a second sign is required; the random set; the switch; the free 3 checked by hand for the first week; `not_evidence` removes an issue at once. The before run (14 Dec) gave 14 wrong "strong" of 19, and the run after 2 of 20 ("Step 8d, the before run" and "the run after") |
 | Someone files issues to push a repo up | Only issues from outside the project, answered by someone else, with a second sign; every issue is linked on the card, so a fake one shows |
 | An issue's text tells Gemma what to answer | Thread text goes inside delimiters; Gemma's answer moves nothing by itself, since code checks the quotes, the dates and the docs |
 | The title filter was tuned on 6 issues | 8c checks what it drops on the 20 random picks |
 | Evidence is rare, so the top group is short | The filter is useful anyway. If fewer than 10 picks are strong after the first pass, reconsider whether the order is worth it (the trial found strong evidence at 4 of 23) |
 | The order favors bigger, older projects, which have more issues | Expected, and it suits work worth showing; newest first and the size filter stay; watch how many new picks reach the top 30 |
 | The cap misses evidence in projects with many issues | Candidates ordered by signs of cost; the cap set on the known issues (8c), and raised for big repos once the first pass is done |
-| The fact is in another spec, a guide or a docs site | Step 4 checks the spec the issue names and searches the guides, and needs the thread to say so for a site DocScout can't read |
-| Gemma's free tier is busier or smaller than expected | The cap per run, the 26B fallback, "not checked yet": the first pass takes longer, and nothing else changes |
+| The fact is in another spec, a guide or a docs site | Step 4 checks the spec the issue names and searches the guides, and needs the thread to say so for a site DocScout can't read. In the run after, a guide search showed the first 5 of 19 matches and hid the answer (TeamPass #4556) |
+| Gemma's free tier is busier or smaller than expected | The cap per run, the 26B fallback, "not checked yet": the first pass takes longer, and nothing else changes. In the before run (14 Dec) 102 of 176 calls needed a retry, and 3 threads were lost after every retry on both models. In the run after, 29 of 476 did, but 10 calls that timed out took 3.1 of its 6.7 hours, and 28 came back empty (`malformed_response`) |
+| A prepaid Google balance reaches $0 | Every key on the billing account stops with 402, Gemma's too, though Gemma costs nothing (14 Dec). A 402 ends the command at once, and the saved run shows where it stopped. Keep credit on the account, or keep Gemma's key in a project without billing |
 | Quoting people on a paid site | A link and a few words quoted, without usernames or profiles |
 | The free API gives the evidence away | Fine while payments are in test mode; settled with the key before real payments (section 22) |
 
@@ -1096,7 +1195,12 @@ Confirmed 19 Nov:
 3. 15 Gemma questions per look run, and none in the main run.
 4. The contribution skill doesn't use DocScout's evidence for now; its real uses are compared with it (11).
 
-To confirm:
+Confirmed 14 Dec, after the trial's run before changes:
+10. An issue code can't check counts only when the project confirms it (point 4).
+11. OpnForm is expected "some": its only second sign, #1314, is gone.
+12. A provider that wants payment first (402) ends the command, like a bad key (after the first try at the run after).
+
+To confirm (14 Dec: 3 and 7 need restating for the agent, under "Step 8d, the evidence agent"; 6 failed the trial's run before changes and, by less, the run after, under "Step 8d, the before run" and "Step 8d, the run after"):
 5. Strong evidence ranks first (except projects that have slowed), instead of adding a bonus, since a bonus would add points for evidence to points for the gap's size, which don't compare. Recommended 19 Nov.
 6. The verdict rule in 5, checked on the trial's cases.
 7. The website only at first.

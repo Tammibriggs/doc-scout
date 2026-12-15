@@ -198,6 +198,45 @@ def test_openai_compat_retries_a_request_that_times_out():
         stuck.review(RepoContext(full_name="a/b"))
 
 
+def test_an_openai_compatible_provider_that_cant_be_reached_is_a_connection_error():
+    from docscout.llm.base import LLMConnectionError, LLMUnavailable
+
+    def down(req):
+        raise httpx.ConnectError("Temporary failure in name resolution")
+
+    client = OpenAICompatClient(base_url="https://llm.example/v1", model="m", api_key="k", transport=httpx.MockTransport(down))
+    with pytest.raises(LLMConnectionError, match="Can't connect to the LLM provider") as caught:
+        client.chat([{"role": "user", "content": "hi"}])
+    assert isinstance(caught.value, LLMUnavailable)  # what stops other commands still stops them
+
+
+def test_a_provider_that_wants_payment_cant_be_used():
+    # 14 Dec: once the Google project's prepaid credit ran out, every call got 402 on both models,
+    # and `docscout evidence` went on through all 23 projects, failing each thread.
+    from docscout.llm import FallbackClient
+    from docscout.llm.base import LLMUnavailable
+
+    google = [{"error": {"code": 402, "status": "RESOURCE_EXHAUSTED",
+                         "message": "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing."}}]  # fmt: skip
+    asked = []
+
+    def handler(req):
+        asked.append(json.loads(req.content)["model"])
+        return httpx.Response(402, json=google)
+
+    def gemma(model):
+        return OpenAICompatClient(base_url="https://llm.example/v1", model=model, api_key="k", transport=httpx.MockTransport(handler), sleep=lambda s: None)
+
+    with pytest.raises(LLMUnavailable, match=r"wants payment before it answers \(402\): Your prepayment credits are depleted\. Please go to AI Studio"):
+        FallbackClient(gemma("gemma-4-31b-it"), gemma("gemma-4-26b-a4b-it")).chat([{"role": "user", "content": "hi"}])
+    assert asked == ["gemma-4-31b-it", "gemma-4-26b-a4b-it"]  # no retries: waiting doesn't add credit
+
+    plain = OpenAICompatClient(base_url="https://llm.example/v1", model="m", api_key="k",
+                               transport=httpx.MockTransport(lambda req: httpx.Response(402, text="Payment Required")))  # fmt: skip
+    with pytest.raises(LLMUnavailable, match=r"\(402\): Payment Required"):
+        plain.review(RepoContext(full_name="a/b"))
+
+
 def test_ollama_not_running_or_model_missing_explains_the_fix():
     from docscout.llm.base import LLMUnavailable, review_with_retry
 

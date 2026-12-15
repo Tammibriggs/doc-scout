@@ -45,6 +45,21 @@ class FallbackClient:
     def help_request(self, ctx: HelpContext) -> HelpAnswer:
         return self._ask("help_request", ctx)
 
+    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, *, temperature: float = 0) -> dict[str, Any]:
+        try:
+            answer = self.primary.chat(messages, tools, temperature=temperature)  # type: ignore[attr-defined]
+            self.name = self.primary.name
+            return answer
+        except LLMError as exc:  # as in _ask: busy, down, unknown or malformed; a bad key fails both
+            log.info("%s couldn't answer (%s); asking %s", self.primary.name, exc, self.fallback.name)
+        self.name = self.fallback.name  # before asking, so a failure is the fallback's, with its attempts
+        return self.fallback.chat(messages, tools, temperature=temperature)  # type: ignore[attr-defined]
+
+    @property
+    def last_statuses(self) -> list[int]:
+        """The attempts of the last request, the fallback's after the primary's."""
+        return list(getattr(self.primary, "last_statuses", [])) + (list(getattr(self.fallback, "last_statuses", [])) if self.name == self.fallback.name else [])
+
     def unload(self) -> None:
         self.primary.unload()
         self.fallback.unload()
@@ -61,6 +76,27 @@ def make_client(llm_cfg: dict[str, Any], api_key: str | None = None) -> LLMClien
     fallback = str(llm_cfg.get("fallback_model") or "").strip()
     if fallback and fallback != llm_cfg["model"]:
         return FallbackClient(client, _one_client({**llm_cfg, "model": fallback}, api_key))
+    return client
+
+
+def make_chat_client(llm_cfg: dict[str, Any], api_key: str | None = None) -> Any:
+    """A client with ``chat`` for the evidence agent (M8 step 8d), which calls tools through the
+    OpenAI-compatible chat API: a hosted provider as configured, or Ollama's own OpenAI-compatible
+    endpoint (``/v1``). With ``fallback_model``, the second model answers when the first can't."""
+    from docscout.llm.openai_compat import OpenAICompatClient
+
+    def one(model: str) -> OpenAICompatClient:
+        base = str(llm_cfg["base_url"]).rstrip("/")
+        if llm_cfg["provider"] == "ollama":
+            return OpenAICompatClient(base_url=base + "/v1", model=model, api_key=None, timeout=float(llm_cfg.get("timeout_seconds", 300)))
+        if llm_cfg["provider"] != "openai_compatible":
+            raise ConfigError(f"unknown LLM provider {llm_cfg['provider']!r} (use ollama or openai_compatible)")
+        return OpenAICompatClient(base_url=base, model=model, api_key=api_key, timeout=float(llm_cfg.get("timeout_seconds", 300)))
+
+    client = one(str(llm_cfg["model"]))
+    fallback = str(llm_cfg.get("fallback_model") or "").strip()
+    if fallback and fallback != llm_cfg["model"]:
+        return FallbackClient(client, one(fallback))  # type: ignore[arg-type]
     return client
 
 

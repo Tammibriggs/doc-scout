@@ -174,3 +174,30 @@ def test_a_recheck_stores_the_evidence_and_the_card_doesnt_show_it(tmp_path, now
     step(failing, now + timedelta(days=8))  # the weekly re-check, with GitHub's search failing
     assert store.latest_finding("org/spec-app").details["evidence"] == ev  # kept as it was
     store.close()
+
+
+def test_a_pinned_check_sees_each_thread_as_it_was_at_the_end_of_that_day():
+    from datetime import datetime, timezone
+
+    as_of = datetime(2026, 11, 2, 23, 59, 59, tzinfo=timezone.utc)
+    later = {**search_node(9, "How do I call the API?"), "createdAt": "2026-11-05T00:00:00Z"}
+    assert user_evidence.candidate(later, "issue", set(), as_of) is None  # opened after
+    answered_after = search_node(3, "How do I call the API?", replies=(("bo", "MEMBER", "2026-11-04T00:00:00Z"),))
+    assert user_evidence.candidate(answered_after, "issue", set(), as_of) is None
+    node = {**search_node(1, "How do I call the API?", replies=(("bo", "MEMBER", "2026-11-02T00:00:00Z"), ("cy", "NONE", "2026-11-06T00:00:00Z"))),
+            "closedAt": "2026-11-10T00:00:00Z"}  # fmt: skip
+    c = user_evidence.candidate(node, "issue", set(), as_of, "org/app")
+    assert (c["closed"], c["replies"], c["people"]) == (None, 1, 2)
+    # The asker, as a hash: the same person in one repo, unlinkable across repos, no login.
+    assert c["asker"] == user_evidence.asker_key("Org/App", "ANA") != user_evidence.asker_key("org/other", "ana") and "ana" not in c["asker"]
+    gh = Threads(issues=[node])
+    user_evidence.find(gh, "org/app", set(), False, as_of)
+    assert gh.queries and all(q.endswith(" created:<=2026-11-02") for q in gh.queries)
+    full = {**thread_node(node), "timelineItems": {"nodes": [
+        {"__typename": "LabeledEvent", "label": {"name": "documentation"}, "actor": {"login": "bo"}, "createdAt": "2026-11-01T05:00:00Z"},
+        {"__typename": "LabeledEvent", "label": {"name": "question"}, "actor": {"login": "bo"}, "createdAt": "2026-11-03T00:00:00Z"},
+        {"__typename": "CrossReferencedEvent", "createdAt": "2026-11-02T01:00:00Z",
+         "source": {"__typename": "PullRequest", "number": 77, "merged": True, "mergedAt": "2026-11-09T00:00:00Z"}}]}}  # fmt: skip
+    thread = user_evidence._thread(full, c, set(), as_of)
+    assert [m["person"] for m in thread["messages"]] == ["p2"]  # cy's reply came later
+    assert thread["labels_added"] == ["documentation"] and thread["linked_prs"] == [{"number": 77, "merged": False}]

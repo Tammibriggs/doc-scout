@@ -1,9 +1,10 @@
 {
-  "about": "The contribution skill's first real trial (16-19 Nov 2026): 23 DocScout picks checked by hand for issues that show the current docs cost users something (docs/PLAN.md section 23, step 8a). The verdicts Gemma's question and the verdict rule are measured against in step 8d. No usernames.",
+  "about": "The contribution skill's first real trial (16-19 Nov 2026): 23 DocScout picks checked by hand for issues that show the current docs cost users something (docs/PLAN.md section 23, step 8a). The verdicts Gemma's question and the verdict rule are measured against in step 8d, except where \"expected\" says what a project is expected to get now, and why. No usernames.",
   "verdicts": {
     "strong": "issues that count (a fact the reference should hold answers them, the feature worked as designed, the reference lacked the fact then and still does, and there was a visible cost) plus a second sign",
     "met": "users asked, but the maintainers have since met the demand: history, not evidence",
-    "none": "no current evidence"
+    "none": "no current evidence",
+    "some": "only as \"expected\": an issue counts without a second sign, or the reference couldn't be checked"
   },
   "signs": {
     "second_issue": "a second counting issue from someone else",
@@ -18,8 +19,9 @@
      "note": "The measured headline is error responses, but users needed workflow examples. #411: a user lost 1-2 hours scripting uploads to a file request; the owner offered on 8 Nov to add examples if someone opens a pull request. #241: chunked uploads. The published docs have 3 basic curl examples."},
     {"repo": "ampache/ampache", "verdict": "strong", "issues": [3935], "history": [4157, 4019, 3620], "signs": ["asked_in_docs"], "work": "descriptions",
      "note": "#3935 asks whether stream or download counts a play, which the asker wanted in the API specification. The answer went into the Markdown docs, not the v8 spec (docs/openapi.json, 282 of 1,062 parameters undescribed, stats among them). DocScout measures the older docs/openapi-6.json. #4157, #4019 and #3620 were fixed in Markdown."},
-    {"repo": "OpnForm/OpnForm", "verdict": "strong", "issues": [954], "history": [921, 944, 871], "signs": ["outside_docs_fix"], "work": "descriptions",
-     "note": "#954, filed as a bug: Submission.data is keyed by field IDs; a collaborator answered that it's intended, and the spec still doesn't say so. #921, #944 and #871 were docs mismatches fixed the same day. Pull request #1314, an outside fix to a wrong documented URL, was merged with thanks."},
+    {"repo": "OpnForm/OpnForm", "verdict": "strong", "expected": "some", "issues": [954], "history": [921, 944, 871], "signs": ["outside_docs_fix"], "work": "descriptions",
+     "note": "#954, filed as a bug: Submission.data is keyed by field IDs; a collaborator answered that it's intended, and the spec still doesn't say so. #921, #944 and #871 were docs mismatches fixed the same day. Pull request #1314, an outside fix to a wrong documented URL, was merged with thanks.",
+     "expected_why": "Expected \"some\" since 14 Dec: pull request #1314, the only second sign here, is gone from GitHub (404), so no check can see it."},
     {"repo": "donetick/donetick", "verdict": "strong", "issues": [621, 628], "signs": ["second_issue", "pointed_to_docs", "docs_label"], "work": "page",
      "note": "The published 'Using the API' page (donetick/docs) covers only the old /eapi and says it's incomplete. The reworked /api/v1 is only in the in-app Swagger behind serve_swagger, and replies point users there and to the source. The Access Token page says the header is `secret`; the code reads `secretkey`."},
     {"repo": "felixmosh/bull-board", "verdict": "met", "issues": [806, 759], "note": "Followed by a generated API reference in Sep 2026."},

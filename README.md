@@ -170,6 +170,18 @@ Repos are only checked again after 90 days (`[discovery] recheck_after_days`), a
 .venv/bin/docscout score owner/repo             # the full check with Gemma's review, as it would appear in a report
 ```
 
+**To check whether users' issues show that a project's docs gap costs them something** (the evidence step, in progress):
+
+```bash
+.venv/bin/docscout evidence owner/repo                       # today
+.venv/bin/docscout evidence owner/repo --as-of 2026-11-19    # the project as it was at the end of that day
+.venv/bin/docscout evidence --trial                          # the 23 projects whose verdicts were settled by hand
+```
+
+For each project, Gemma reads the issues where someone outside the project asked about the API, best first, and looks the answer up in the project's spec and Markdown docs with tools. Code checks every quote it gives and the docs then and now, and decides: strong, some, history (the docs answer it now) or none. An issue counts only when code confirms the docs lacked the fact then and still do, or someone from the project says they lack it; Gemma's word alone makes it "some" at most. It needs a hosted model that can call tools (`provider = "openai_compatible"`); DocScout uses Gemma 4 31B on Google's endpoint. Each run is saved in DocScout's data folder.
+
+**To follow each run in Sentry** (optional), install the `tracing` extra (`.venv/bin/pip install -e '.[tracing]'`) and add `SENTRY_DSN=...` to `secrets.env`. Each project becomes one trace, with a span for each model call and each lookup.
+
 ## Use it from your own AI agent
 
 If you'd rather ask an AI agent such as Claude Code, the **[find-api-docs-to-contribute](skills/find-api-docs-to-contribute/SKILL.md)** skill gives it DocScout's method, from choosing a project to proposing the work:
@@ -323,13 +335,13 @@ The `docscout` package is grouped by the stages a project goes through, in order
 |---|---|
 | [`settings/`](docscout/settings/) | Your profile (`init`, `set`), the config loader and the defaults |
 | [`find/`](docscout/find/) | Where candidates come from ([`sources/`](docscout/find/sources/)), the GitHub client, the health checks (including whether a project is slowing down), the classifier, and name clashes with bigger projects |
-| [`analyze/`](docscout/analyze/) | Measuring the docs gaps (specs, prose, docs published elsewhere), what an open pull request would fix, the claim and requirement checks, and the score. Each API type lives in [`apitypes/`](docscout/analyze/apitypes/) |
-| [`llm/`](docscout/llm/) | Gemma: the local (Ollama) and hosted clients, the review of each project, the help-request and claim questions, and the draft message to maintainers |
-| [`run/`](docscout/run/) | One run from start to report, the database, the lock and `docscout status`; for the website, the look for changes every 6 hours and keeping open picks true |
+| [`analyze/`](docscout/analyze/) | Measuring the docs gaps (specs, prose, docs published elsewhere), what an open pull request would fix, the claim and requirement checks, and the score; the issues that may show what a gap costs users, and the checks of Gemma's reading of them. Each API type lives in [`apitypes/`](docscout/analyze/apitypes/) |
+| [`llm/`](docscout/llm/) | Gemma: the local (Ollama) and hosted clients, the review of each project, the help-request and claim questions, the draft message to maintainers, and the evidence agent, which reads issues with tools |
+| [`run/`](docscout/run/) | One run from start to report, the database, the lock and `docscout status`; for the website, the look for changes every 6 hours and keeping open picks true; `docscout evidence` |
 | [`measure/`](docscout/measure/) | Accuracy checks against the labeled repos (`docscout eval`), Gemma's help-request and claim answers (`docscout eval-claims`), and the model benchmark (`bench-llm`) |
 | [`hosted/`](docscout/hosted/) | The hosted version: the website, the daily job on Render, MongoDB Atlas and Stripe |
 
-[`cli.py`](docscout/cli.py) holds every command. [`docs/PLAN.md`](docs/PLAN.md) records the decisions and measurements, and [`docs/comparison/`](docs/comparison/) compares DocScout with an AI agent given a skill.
+[`cli.py`](docscout/cli.py) holds every command, and [`tracing.py`](docscout/tracing.py) the optional traces in Sentry. [`docs/PLAN.md`](docs/PLAN.md) records the decisions and measurements, and [`docs/comparison/`](docs/comparison/) compares DocScout with an AI agent given a skill.
 
 ## Development
 

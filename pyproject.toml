@@ -20,6 +20,8 @@ dependencies = [
 dev = ["pytest>=8", "mongomock>=4.1"]
 # The hosted version (docscout.hosted): website, daily job on Render, MongoDB Atlas.
 hosted = ["starlette>=1.8", "jinja2>=3.1", "uvicorn>=0.54", "pymongo>=4.19"]
+# Traces of `docscout evidence` in Sentry (Agent Tracing), when SENTRY_DSN is set.
+tracing = ["sentry-sdk>=3.1,<4"]
 
 [project.scripts]
 docscout = "docscout.cli:main"

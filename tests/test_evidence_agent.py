@@ -186,9 +186,13 @@ def test_the_spec_when_the_thread_was_opened_and_now_decide_the_outcome():
     # Described now, and Gemma didn't say the description misses the fact: code can't tell.
     some = verdicts.check(Answer(**{**COUNTING, "docs_state_it": "unclear"}), THREAD, Files(now=described(), then=SPEC))
     assert some["outcome"] == "some"
-    # No spec then, and the entry still lacks it: code confirms it (Ampache #3935).
-    no_spec = verdicts.check(Answer(**COUNTING), THREAD, Files(then=None))
-    assert no_spec["entry"]["then"]["state"] == "no spec" and no_spec["outcome"] == "counts"
+    # No spec then: what the docs lacked then can't be checked, so the project decides (16 Dec:
+    # TeamPass #4556 and Ampache #4157 counted as "lacked a description then and still does").
+    no_spec = verdicts.check(Answer(**{**COUNTING, "invited_pr_quote": ""}), THREAD, Files(then=None))
+    assert no_spec["entry"]["then"]["state"] == "no spec" and no_spec["outcome"] == "some"
+    assert no_spec["why"] == "Submission.data lacks a description, but openapi.json came after the thread, and no one from the project says the docs lack it"
+    agreed = verdicts.check(Answer(**COUNTING), THREAD, Files(then=None))  # the team invited the pull request: history
+    assert agreed["outcome"] == "met" and agreed["why"] == "openapi.json was added after the thread was opened"
 
 
 def test_an_entry_with_a_description_counts_only_when_the_project_says_the_docs_lack_the_fact():
@@ -237,7 +241,13 @@ def test_the_verdict_needs_a_counting_thread_and_a_second_sign():
     counts = {"outcome": "counts", "signs": [], "asker": "a1", "number": 1}
     assert verdicts.decide([counts, {**counts, "number": 2, "asker": "b2"}], None)["signs"] == ["second_issue"]
     assert verdicts.decide([counts, {**counts, "number": 2}], None)["verdict"] == "some"  # the same person twice
-    assert verdicts.decide([counts], {"number": 1314, "title": "Document the API", "merged": "2026-05-01"})["signs"] == ["outside_docs_fix"]
+    # 16 Dec: an outside docs fix and the asker's own words are shown, but don't make it strong.
+    fixed = verdicts.decide([counts], {"number": 1314, "title": "Document the API", "merged": "2026-05-01"})
+    assert fixed == {"verdict": "some", "signs": ["outside_docs_fix"], "counting": [1]}
+    assert verdicts.decide([{**counts, "signs": ["asked_in_docs"]}], {"number": 1314})["verdict"] == "some"  # godoxy #213
+    for sign in ("invited_pr", "pointed_to_docs", "docs_label"):  # someone else: the team, a reply, a label
+        assert verdicts.decide([{**counts, "signs": ["asked_in_docs", sign]}], None)["verdict"] == "strong"
+    assert verdicts.decide([counts, {**counts, "number": 2, "asker": "b2"}], None)["verdict"] == "strong"  # a second asker
     assert verdicts.decide([{"outcome": "met"}, {"outcome": "no"}], {"number": 1})["verdict"] == "history"  # a fix alone isn't evidence
     assert verdicts.decide([{"outcome": "no"}], None)["verdict"] == "none"
     assert verdicts.decide([{"outcome": "error"}], None)["verdict"] == "not_checked"

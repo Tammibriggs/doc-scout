@@ -9,20 +9,24 @@ For a thread, code:
   entry Gemma named, measured now and at the last commit before the thread, for the kind of fact
   (a description, an example, or possible values);
 - counts the thread only when it's confirmed (point 4, decided 14 Dec after the trial's run before
-  changes): by code, when the entry Gemma named still lacks that kind of fact; or by the project,
-  when someone from its team invited the pull request or said the docs don't cover it, about API
-  docs that already existed when the thread was opened. Gemma's word alone, that the docs don't
-  state the fact, makes a thread "some" at most;
+  changes): by code, when the entry Gemma named still lacks that kind of fact and its spec existed
+  when the thread was opened; or by the project, when someone from its team invited the pull
+  request or said the docs don't cover it, about API docs that already existed when the thread was
+  opened. Gemma's word alone, that the docs don't state the fact, makes a thread "some" at most. An
+  entry in a spec that came after the thread is checked as code can't check it (16 Dec: TeamPass
+  #4556 and Ampache #4157 counted on it in the trial's run after);
 - gives the thread an outcome: **counts**, **met** (the docs state it now, or the API docs the
   project agreed were lacking came after the thread: history), **some** (it may count, but neither
   code nor the project confirms it), **no**, or **error** (no answer).
 
-A pick is **strong** with a counting thread and a second sign (a second counting issue from someone
-else, a maintainer inviting the pull request, a docs or question label someone else added, a reply
-pointing to the docs, the source or the Swagger page, the asker looking in the docs or asking for
-the fact there, or an outside contributor's docs fix merged in the year before), **some** with a
-counting thread alone or one that couldn't be checked, **history** when the demand was met, and
-**none** otherwise.
+A pick is **strong** with a counting thread and a second sign from someone other than the asker: a
+second counting issue from someone else, a maintainer inviting the pull request, a docs or question
+label someone else added, or a reply pointing to the docs, the source or the Swagger page. Two signs
+are kept with the verdict but don't make it strong (16 Dec): the asker looking in the docs or asking
+for the fact there, which the asker alone gives (godoxy #213, "a single question" in the trial), and
+an outside contributor's docs fix merged in the year before, which most picks have since they're
+chosen for merging outside pull requests. A pick is **some** with a counting thread alone or one
+that couldn't be checked, **history** when the demand was met, and **none** otherwise.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from docscout.analyze.evidence_inputs import PickFiles
 from docscout.analyze.user_evidence import ASKING_LABEL
 
 THREAD_SIGNS = ("invited_pr", "pointed_to_docs", "asked_in_docs", "docs_label")
+STRONG_SIGNS = ("second_issue", "invited_pr", "pointed_to_docs", "docs_label")  # from someone other than the asker
 VERDICTS = ("strong", "some", "history", "none", "not_checked")
 # The trial's verdicts (tests/fixtures/m8/evidence.json) in the plan's words: "met" is history.
 # OpnForm is expected "some" since 14 Dec: its only second sign, pull request #1314, is gone.
@@ -158,7 +163,9 @@ def check(answer: Any, thread: dict[str, Any], files: PickFiles, error: str = ""
         then = before.find(entry.name) if before else None
         result["entry"]["then"] = {"commit": sha, "state": "no spec" if before is None else "absent" if then is None else
                                    "documented" if then.documents(answer.fact) else "undocumented"}  # fmt: skip
-        if not entry.documents(answer.fact):  # code can check it: the entry lacks that kind of fact now
+        if not entry.documents(answer.fact):  # the entry lacks that kind of fact now
+            if before is None:  # but its spec came after the thread, so what was lacking then can't be checked
+                return _by_project(result, agrees, path, False, f"{entry.name} lacks a {what}, but {path} came after the thread")
             if then is not None and then.documents(answer.fact):
                 return {**result, "outcome": "no", "why": f"the spec had a {what} for {entry.name} when the thread was opened"}
             return {**result, "outcome": "counts", "why": f"{entry.name} lacked a {what} then and still does"}
@@ -211,7 +218,7 @@ def decide(results: list[dict[str, Any]], outside_fix: dict[str, Any] | None) ->
         signs.append("second_issue")
     if counting and outside_fix:
         signs.append("outside_docs_fix")
-    if counting and signs:
+    if counting and any(s in STRONG_SIGNS for s in signs):
         verdict = "strong"
     elif counting or any(r.get("outcome") == "some" for r in results):
         verdict = "some"

@@ -7,15 +7,20 @@ reads the threads best first with its tools (:mod:`docscout.llm.evidence_agent`)
 each answer and decides (:mod:`docscout.analyze.evidence_verdict`). It stops once the evidence is
 strong. With Sentry on (:mod:`docscout.tracing`), each pick is one trace. Each run's results are
 saved, so a run after a change can be compared with the one before.
+
+Picks are checked 3 at a time by default (``[evidence] parallel``, 16 Dec): nearly all of a run's
+time is spent waiting for the model, one call at a time, and picks don't depend on each other.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import queue
 import re
 import statistics
 import sys
+import threading
 import time
 import uuid
 from collections import Counter
@@ -273,19 +278,35 @@ def save_run(root: Path, record: dict[str, Any]) -> Path:
 
 def run(gh: GitHub, rest: Any, client: Any, tracer: Tracer, repos: list[tuple[str, str | None]], *, settings: Settings, provider: str,
         now: datetime, data_root: Path, files: FileCache, about: dict[str, Any], say: Callable[[str], None] = print,
-        reconnect: evidence_agent.Reconnect | None = None) -> tuple[dict[str, Any], Path]:  # fmt: skip
-    """Check each (repo, expected verdict or None) in turn, and save the run, even a stopped one,
-    under ``data_root/runs``. ``about`` describes the run (the model, the trial). A dropped connection
-    is waited out once the model has answered (``reconnect``, one for the run by default). Raises
-    LLMUnavailable."""
+        reconnect: evidence_agent.Reconnect | None = None, parallel: int = 1,
+        make_client: Callable[[], Any] | None = None) -> tuple[dict[str, Any], Path]:  # fmt: skip
+    """Check each (repo, expected verdict or None), ``parallel`` at a time, and save the run, even a
+    stopped one, under ``data_root/runs``, with the picks in the order given. ``about`` describes the
+    run (the model, the trial). One at a time, the picks use ``client``. Several at a time, each
+    worker needs a client of its own, since a client keeps the attempts of its last call:
+    ``make_client`` makes them. A dropped connection is waited out once the model has answered
+    (``reconnect``, one for the run by default). Raises LLMUnavailable."""
     reconnect = reconnect or evidence_agent.Reconnect()
+    workers = max(1, min(parallel, len(repos)))
+    if workers > 1 and make_client is None:
+        raise ValueError("checking picks in parallel needs make_client, for a model client per worker")
     record: dict[str, Any] = {"run_id": settings.run_id, "label": settings.label, "started": now.isoformat(timespec="seconds"), "as_of": settings.as_of,
                               **about, "prompt_version": evidence_agent.PROMPT_VERSION, "max_rounds": settings.max_rounds,
-                              "max_threads": settings.max_threads, "traced": tracer.enabled, "picks": []}  # fmt: skip
+                              "max_threads": settings.max_threads, "parallel": workers, "traced": tracer.enabled, "picks": []}  # fmt: skip
+
+    def check(with_client: Any, full_name: str, expected: str | None, print_line: Callable[[str], None]) -> dict[str, Any]:
+        return check_pick(gh, rest, with_client, tracer, full_name, settings=settings, files=files, data_root=data_root,
+                          provider=provider, now=now, expected=expected, say=print_line, reconnect=reconnect)  # fmt: skip
+
     try:
-        for full_name, expected in repos:
-            record["picks"].append(check_pick(gh, rest, client, tracer, full_name, settings=settings, files=files, data_root=data_root,
-                                              provider=provider, now=now, expected=expected, say=say, reconnect=reconnect))  # fmt: skip
+        if workers == 1:
+            for full_name, expected in repos:
+                record["picks"].append(check(client, full_name, expected, say))
+        else:
+            clients = [make_client() for _ in range(workers)]  # type: ignore[misc]
+            _in_parallel(repos, clients, check, record["picks"], say)
+            for each in clients:  # after a stop, workers may still be on a pick: theirs go when the command ends
+                each.close()
     except LLMUnavailable as exc:
         record["stopped"] = f"the model couldn't be used: {exc}"[:300]
         raise
@@ -298,6 +319,62 @@ def run(gh: GitHub, rest: Any, client: Any, tracer: Tracer, repos: list[tuple[st
         path = save_run(data_root, record)
         tracer.flush()
     return record, path
+
+
+def _in_parallel(repos: list[tuple[str, str | None]], clients: list[Any], check: Callable[..., dict[str, Any]], picks: list[dict[str, Any]],
+                 say: Callable[[str], None]) -> None:  # fmt: skip
+    """Check ``repos`` with a worker thread per client, each taking the next repo when it's free,
+    and keep the finished picks in ``picks``, in the order of ``repos``. Lines are printed whole, and
+    a thread's line names its repo. A model that can't be used (LLMUnavailable) stops the run: no
+    worker takes another pick, and the picks still being checked are left unfinished, as one at a
+    time the pick being checked is. With Sentry on, each worker's spans stay in their own traces,
+    since the SDK keeps a scope for each thread."""
+    todo: queue.SimpleQueue[tuple[int, tuple[str, str | None]]] = queue.SimpleQueue()
+    for item in enumerate(repos):
+        todo.put(item)
+    results: queue.SimpleQueue[tuple[int, dict[str, Any] | None, BaseException | None] | None] = queue.SimpleQueue()
+    stop, printing = threading.Event(), threading.Lock()
+
+    def lines_for(full_name: str) -> Callable[[str], None]:
+        def print_line(text: str) -> None:
+            with printing:
+                say(f"  [{full_name}] {text[2:]}" if text.startswith("  ") else text)
+
+        return print_line
+
+    def work(client: Any) -> None:
+        try:
+            while not stop.is_set():
+                try:
+                    index, (full_name, expected) = todo.get_nowait()
+                except queue.Empty:
+                    return
+                results.put((index, check(client, full_name, expected, lines_for(full_name)), None))
+        except BaseException as exc:  # LLMUnavailable ends the run; anything else check_pick didn't keep is a bug
+            results.put((-1, None, exc))
+        finally:
+            results.put(None)  # this worker is done
+
+    for number, client in enumerate(clients, start=1):
+        threading.Thread(target=work, args=(client,), name=f"evidence-{number}", daemon=True).start()
+    finished: dict[int, dict[str, Any]] = {}
+    working = len(clients)
+    try:
+        while working:
+            try:
+                item = results.get(timeout=0.5)  # not forever, so Ctrl-C stops the run
+            except queue.Empty:
+                continue
+            if item is None:
+                working -= 1
+                continue
+            index, out, exc = item
+            if exc is not None:
+                raise exc
+            finished[index] = out  # type: ignore[assignment]
+            picks[:] = [finished[i] for i in sorted(finished)]
+    finally:
+        stop.set()
 
 
 def print_err(text: str) -> None:

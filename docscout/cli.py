@@ -21,6 +21,7 @@ import random
 import signal
 import sys
 from pathlib import Path
+from typing import Any
 
 from docscout import __version__
 from docscout.settings.config import Config, data_dir, load_config, user_config_path
@@ -634,6 +635,10 @@ def _cmd_evidence(cfg: Config, args: argparse.Namespace) -> int:
                 print(f"Expected OWNER/REPO or a GitHub URL, got {given!r}", file=sys.stderr)
                 return 2
             repos.append((name, None))
+    parallel = args.parallel if args.parallel is not None else int(cfg["evidence"].get("parallel", 3))
+    if parallel < 1:
+        print(f"--parallel takes 1 or more projects at a time, got {parallel}", file=sys.stderr)
+        return 2
     as_of = args.as_of or (evidence.TRIAL_AS_OF if trial else None)
     if as_of:
         try:
@@ -654,15 +659,21 @@ def _cmd_evidence(cfg: Config, args: argparse.Namespace) -> int:
                                  label=args.label or "", fresh=args.fresh)  # fmt: skip
     provider = tracing.provider_name(llm_cfg)
     about = {"trial": trial, "model": llm_cfg["model"], "fallback_model": llm_cfg.get("fallback_model") or None, "provider": provider}
-    client = make_chat_client(llm_cfg, api_key=cfg.secret(llm_cfg["api_key_env"]))
+    def new_client() -> Any:  # one per project checked at the same time
+        return make_chat_client(llm_cfg, api_key=cfg.secret(llm_cfg["api_key_env"]))
+
+    client = new_client()
     tracer = tracing.setup(cfg.secret("SENTRY_DSN"), environment="eval" if trial else "local", release=f"docscout@{__version__}")
     data_root = data_dir() / "evidence"
+    at_once = min(parallel, len(repos))
     print(f"Run {settings.run_id}{' (' + settings.label + ')' if settings.label else ''}: {len(repos)} project{'s' if len(repos) != 1 else ''}"
-          f"{' as of ' + as_of if as_of else ''}, with {llm_cfg['model']}{', traced in Sentry' if tracer.enabled else ''}\n", file=sys.stderr)  # fmt: skip
+          f"{' as of ' + as_of if as_of else ''}{f', {at_once} at a time' if at_once > 1 else ''}, with {llm_cfg['model']}"
+          f"{', traced in Sentry' if tracer.enabled else ''}\n", file=sys.stderr)  # fmt: skip
     try:
         with _github(cfg) as gh:
             record, path = evidence.run(gh, rest, client, tracer, repos, settings=settings, provider=provider, now=now, data_root=data_root,
-                                        files=FileCache(cache_root()), about=about, say=evidence.print_err)  # fmt: skip
+                                        files=FileCache(cache_root()), about=about, say=evidence.print_err, parallel=parallel,
+                                        make_client=new_client)  # fmt: skip
     except LLMUnavailable as exc:
         print(f"Stopped: {exc}\nWhat was done is saved in {data_root / 'runs' / (settings.run_id + '.json')}", file=sys.stderr)
         return 1
@@ -818,6 +829,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--label", help='a name for the run, e.g. "before"')
     p.add_argument("--max-threads", type=int, help="threads to read at most for each project (default: [evidence] max_threads)")
     p.add_argument("--max-rounds", type=int, help="model calls at most for each thread (default: [evidence] max_rounds)")
+    p.add_argument("--parallel", type=int, metavar="N", help="projects checked at a time (default: [evidence] parallel, 3); 1 or 2 if the model's provider often answers 429")
     p.set_defaults(func=_cmd_evidence)
 
     p = sub.add_parser("bench-llm", help="measure LLM speed and memory on this machine")

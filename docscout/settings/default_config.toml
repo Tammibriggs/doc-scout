@@ -106,6 +106,7 @@ claims_per_look = 20
 collect = true
 max_threads = 12                # read in full, the most docs-like first: 12 kept all 6 of the trial's known issues
 max_rounds = 6                  # `docscout evidence`: model calls at most for each thread, about 4 lookups and the answer
+parallel = 3                    # `docscout evidence`: projects checked at a time, each with its own model client; 1 or 2 if the provider often answers 429
 
 [storage]
 backend = "sqlite"              # sqlite: a file in your data folder | atlas: MongoDB Atlas collections (the hosted version; needs MONGODB_URI)

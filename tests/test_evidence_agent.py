@@ -601,16 +601,16 @@ def test_a_pinned_pick_is_gathered_once_and_read_from_its_snapshot_after(tmp_pat
 # ---------------------------------------------------------------------- docscout evidence
 
 
-def snapshot(root, threads, outside_fix=None, as_of="2026-11-19"):
-    pick = Pick(full_name="org/app", as_of=as_of, branch="main", commit=SHA, gathered="2026-12-14T12:00:00Z", threads=threads, found=len(threads),
+def snapshot(root, threads, outside_fix=None, as_of="2026-11-19", full_name="org/app"):
+    pick = Pick(full_name=full_name, as_of=as_of, branch="main", commit=SHA, gathered="2026-12-14T12:00:00Z", threads=threads, found=len(threads),
                 specs=[{"path": "openapi.json", "title": "Forms API", "version": "OpenAPI 3.0.0", "operations": 1, "measured": True}],
                 outside_fix=outside_fix)  # fmt: skip
-    path = snapshot_path(root / "data", "org/app", as_of)
+    path = snapshot_path(root / "data", full_name, as_of)
     path.parent.mkdir(parents=True, exist_ok=True)
     from dataclasses import asdict
 
     path.write_text(json.dumps({**asdict(pick), "max_threads": 12}))
-    spec = root / "cache" / "files" / "org__app" / SHA / "openapi.json"
+    spec = root / "cache" / "files" / full_name.replace("/", "__") / SHA / "openapi.json"
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text(json.dumps(SPEC))
 
@@ -675,6 +675,53 @@ def test_a_run_waits_out_a_dropped_connection_and_counts_it(tmp_path):
     assert "1 dropped connection waited out" in evidence.totals_lines(record["totals"])[1]
 
 
+def test_picks_are_checked_three_at_a_time_each_with_its_own_client_and_saved_in_the_order_given(tmp_path):
+    # 16 Dec: one at a time, the trial's run after took 6.7 hours, nearly all of it waiting for Gemma.
+    import threading
+
+    repos = ["a/one", "b/two", "c/three"]
+    for name in repos:
+        snapshot(tmp_path, [THREAD], full_name=name)
+    together = threading.Barrier(3, timeout=10)  # each worker's first call waits until all 3 picks are being checked
+
+    class Worker(Client):
+        closed = False
+
+        def chat(self, messages, tools=None, *, temperature=0):
+            if not self.sent:
+                together.wait()
+            self.sent.append(messages)
+            return reply(call("submit_answer", COUNTING, "c1"))
+
+        def close(self):
+            self.closed = True
+
+    made, sdk, lines = [], SDK(), []
+
+    def make_client():
+        made.append(Worker())
+        return made[-1]
+
+    record, path = evidence.run(GitHubStub(), None, Client(), tracing.Tracer(sdk), [(r, "strong") for r in repos], settings=settings(), provider="openai",
+                                now=NOW, data_root=tmp_path / "data", files=FileCache(tmp_path / "cache"), about={}, say=lines.append, parallel=3,
+                                make_client=make_client)  # fmt: skip
+    assert [p["repo"] for p in record["picks"]] == repos and [p["verdict"] for p in record["picks"]] == ["strong"] * 3
+    assert record["parallel"] == 3 and [p["repo"] for p in json.loads(path.read_text())["picks"]] == repos
+    assert len(made) == 3 and all(c.closed for c in made) and sum(len(c.sent) for c in made) == 3
+    assert any(line.startswith("  [b/two] issue #954 counts: Submission.data lacked a description") for line in lines)  # each thread's line names its repo
+    assert any(line.startswith("=> c/three: strong (the trial: strong)") for line in lines)
+    assert sdk.traces == 3 and {c for c in sdk.conversations if c} == {evidence.conversation_id(settings().run_id, r, THREAD) for r in repos}
+
+    args = {"settings": settings(run_id="r3"), "provider": "openai", "now": NOW, "data_root": tmp_path / "data", "files": FileCache(tmp_path / "cache"),
+            "about": {}, "say": lambda line: None, "parallel": 2}  # fmt: skip
+    with pytest.raises(LLMUnavailable, match="bad key"):  # a model that can't be used stops every worker
+        evidence.run(GitHubStub(), None, Client(), tracing.Tracer(), [(r, None) for r in repos], make_client=lambda: Client(LLMUnavailable("bad key")), **args)
+    stopped = json.loads((tmp_path / "data" / "runs" / "r3.json").read_text())
+    assert stopped["stopped"] == "the model couldn't be used: bad key" and stopped["picks"] == [] and stopped["parallel"] == 2
+    with pytest.raises(ValueError, match="make_client"):  # several at a time can't share one client
+        evidence.run(GitHubStub(), None, Client(), tracing.Tracer(), [(r, None) for r in repos], **args)
+
+
 def test_the_trial_is_compared_with_the_verdicts_settled_by_hand():
     projects = evidence.trial_projects(evidence.TRIAL_FIXTURE)
     assert len(projects) == 23 and projects[0] == ("Forceu/Gokapi", "strong") and ("felixmosh/bull-board", "history") in projects
@@ -700,5 +747,7 @@ def test_the_command_refuses_what_it_cant_check(tmp_path, monkeypatch, capsys):
     assert cli.main(["evidence", "not a repo"]) == 2
     assert cli.main(["evidence", "org/app", "--as-of", "2999-01-01"]) == 2
     assert cli.main(["evidence", "--trial", "--only", "nobody/nothing"]) == 2
+    assert cli.main(["evidence", "org/app", "--parallel", "0"]) == 2
     err = capsys.readouterr().err
     assert "Name the projects to check" in err and "Expected OWNER/REPO" in err and "a day that's over" in err and "None of nobody/nothing" in err
+    assert "--parallel takes 1 or more projects at a time, got 0" in err

@@ -82,22 +82,26 @@ def make_client(llm_cfg: dict[str, Any], api_key: str | None = None) -> LLMClien
 def make_chat_client(llm_cfg: dict[str, Any], api_key: str | None = None) -> Any:
     """A client with ``chat`` for the evidence agent (M8 step 8d), which calls tools through the
     OpenAI-compatible chat API: a hosted provider as configured, or Ollama's own OpenAI-compatible
-    endpoint (``/v1``). With ``fallback_model``, the second model answers when the first can't."""
+    endpoint (``/v1``). With ``fallback_model``, the second model answers when the first can't.
+
+    A call that times out is asked at most twice (16 Dec). With a fallback, the fallback takes the
+    second try at once: in the trial's run after, 9 of the 10 calls that timed out on Gemma 4 31B
+    timed out on all 4 of its tries, 13 minutes in all, before the 26B was asked."""
     from docscout.llm.openai_compat import OpenAICompatClient
 
-    def one(model: str) -> OpenAICompatClient:
+    def one(model: str, timeout_retries: int) -> OpenAICompatClient:
         base = str(llm_cfg["base_url"]).rstrip("/")
+        timeout = float(llm_cfg.get("timeout_seconds", 300))
         if llm_cfg["provider"] == "ollama":
-            return OpenAICompatClient(base_url=base + "/v1", model=model, api_key=None, timeout=float(llm_cfg.get("timeout_seconds", 300)))
+            return OpenAICompatClient(base_url=base + "/v1", model=model, api_key=None, timeout=timeout, timeout_retries=timeout_retries)
         if llm_cfg["provider"] != "openai_compatible":
             raise ConfigError(f"unknown LLM provider {llm_cfg['provider']!r} (use ollama or openai_compatible)")
-        return OpenAICompatClient(base_url=base, model=model, api_key=api_key, timeout=float(llm_cfg.get("timeout_seconds", 300)))
+        return OpenAICompatClient(base_url=base, model=model, api_key=api_key, timeout=timeout, timeout_retries=timeout_retries)
 
-    client = one(str(llm_cfg["model"]))
     fallback = str(llm_cfg.get("fallback_model") or "").strip()
     if fallback and fallback != llm_cfg["model"]:
-        return FallbackClient(client, one(fallback))  # type: ignore[arg-type]
-    return client
+        return FallbackClient(one(str(llm_cfg["model"]), timeout_retries=0), one(fallback, timeout_retries=1))  # type: ignore[arg-type]
+    return one(str(llm_cfg["model"]), timeout_retries=1)
 
 
 def _one_client(llm_cfg: dict[str, Any], api_key: str | None) -> LLMClient:

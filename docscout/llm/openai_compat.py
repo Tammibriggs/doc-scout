@@ -61,6 +61,7 @@ class OpenAICompatClient:
         timeout: float = 300,
         transport: httpx.BaseTransport | None = None,
         retry_waits: tuple[float, ...] = RETRY_WAITS,
+        timeout_retries: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.name = f"openai_compatible:{model}"
@@ -69,11 +70,15 @@ class OpenAICompatClient:
         self._client = httpx.Client(base_url=base_url.rstrip("/"), headers=headers, timeout=timeout, transport=transport)
         self._schema_mode = True
         self._retry_waits = retry_waits
+        # Retries after a timeout, among those above: all of them unless set lower, as the evidence
+        # agent does (16 Dec), so a model that timed out hands over to its fallback sooner.
+        self._timeout_retries = len(retry_waits) if timeout_retries is None else timeout_retries
         self._sleep = sleep
         self.last_statuses: list[int] = []  # each attempt of the last request: [503, 503, 200]
 
     def _post(self, payload: dict) -> httpx.Response:
         self.last_statuses = []
+        timeouts = 0
         for wait in (*self._retry_waits, None):
             try:
                 resp = self._client.post("/chat/completions", json=payload)
@@ -81,7 +86,8 @@ class OpenAICompatClient:
                 raise LLMConnectionError(f"Can't connect to the LLM provider at {self._client.base_url}. Check the address (--base-url) and your connection.") from exc
             except httpx.TimeoutException as exc:  # seen 16 Oct: a busy endpoint that never answered
                 self.last_statuses.append(0)
-                if wait is None:
+                timeouts += 1
+                if wait is None or timeouts > self._timeout_retries:
                     raise LLMError(f"the LLM provider didn't answer in time: {exc}") from exc
                 self._sleep(wait)
                 continue

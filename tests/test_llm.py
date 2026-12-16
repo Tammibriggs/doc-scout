@@ -196,6 +196,50 @@ def test_openai_compat_retries_a_request_that_times_out():
     stuck = OpenAICompatClient(base_url="https://llm.example/v1", model="m", api_key="k", transport=httpx.MockTransport(never), sleep=waits.append)
     with pytest.raises(LLMError, match="didn't answer in time"):
         stuck.review(RepoContext(full_name="a/b"))
+    assert stuck.last_statuses == [0, 0, 0, 0]  # 3 retries, as for a busy provider
+
+
+def test_the_evidence_agent_asks_the_other_gemma_as_soon_as_a_call_times_out():
+    # 16 Dec: in the trial's run after, 9 of the 10 calls that timed out on Gemma 4 31B timed out on
+    # all 4 tries (13 min 25 s) before the 26B was asked. Now the 26B takes the second try at once.
+    from docscout.llm import FallbackClient, make_chat_client
+
+    hosted = {"provider": "openai_compatible", "model": "gemma-4-31b-it", "base_url": "https://llm.example/v1", "timeout_seconds": 180}
+    both = make_chat_client({**hosted, "fallback_model": "gemma-4-26b-a4b-it"}, "k")
+    assert isinstance(both, FallbackClient) and (both.primary._timeout_retries, both.fallback._timeout_retries) == (0, 1)
+    assert make_chat_client(hosted, "k")._timeout_retries == 1  # alone, a model is asked at most twice too
+    assert OpenAICompatClient(base_url="https://llm.example/v1", model="m", api_key="k")._timeout_retries == 3  # other commands
+
+    def gemmas(*replies):  # the clients make_chat_client builds, answering with these in turn
+        asked, waits, left = [], [], list(replies)
+
+        def handler(req):
+            asked.append(json.loads(req.content)["model"])
+            reply = left.pop(0)
+            if reply == "timeout":
+                raise httpx.ReadTimeout("timed out", request=req)
+            return httpx.Response(reply, json={"choices": [{"message": {"role": "assistant", "content": "ok"}}]})
+
+        def gemma(model, timeout_retries):
+            return OpenAICompatClient(base_url="https://llm.example/v1", model=model, api_key="k", transport=httpx.MockTransport(handler),
+                                      timeout_retries=timeout_retries, sleep=waits.append)  # fmt: skip
+
+        return FallbackClient(gemma("gemma-4-31b-it", 0), gemma("gemma-4-26b-a4b-it", 1)), asked, waits
+
+    hi = [{"role": "user", "content": "hi"}]
+    client, asked, waits = gemmas("timeout", 200)
+    assert client.chat(hi)["choices"][0]["message"]["content"] == "ok"
+    assert asked == ["gemma-4-31b-it", "gemma-4-26b-a4b-it"] and waits == [] and client.last_statuses == [0, 200]
+
+    client, asked, waits = gemmas(503, "timeout", "timeout", "timeout")  # busy first: still waited out on the 31B
+    with pytest.raises(LLMError, match="didn't answer in time"):
+        client.chat(hi)
+    assert asked == ["gemma-4-31b-it", "gemma-4-31b-it", "gemma-4-26b-a4b-it", "gemma-4-26b-a4b-it"] and waits == [5.0, 5.0]
+    assert client.last_statuses == [503, 0, 0, 0] and client.name == "openai_compatible:gemma-4-26b-a4b-it"
+
+    client, asked, waits = gemmas("timeout", "timeout", 503, 200)  # on the 26B, a busy answer after a timeout is still retried
+    assert client.chat(hi)["choices"][0]["message"]["content"] == "ok"
+    assert client.last_statuses == [0, 0, 503, 200] and waits == [5.0, 20.0]
 
 
 def test_an_openai_compatible_provider_that_cant_be_reached_is_a_connection_error():

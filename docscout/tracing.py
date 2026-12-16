@@ -131,12 +131,14 @@ def setup(dsn: str | None, *, environment: str, release: str) -> Tracer:
 
 # ---------------------------------------------------------------------- messages, as Sentry shows them
 
-_THOUGHT = re.compile(r"<thought>(.*?)(?:</thought>|$)", re.DOTALL)
+# "<thought>", and also "<thought" and a line break, with the ">" on the next line or nowhere and no
+# closing tag (14 Dec: 4 of the trial's run after's 5 slowest answers, shown in Sentry as the answer).
+_THOUGHT = re.compile(r"<thought\b\s*>?(.*?)(?:</thought>|$)", re.DOTALL)
 
 
 def split_thought(content: str | None) -> tuple[str, str]:
     """(thinking, the rest): Gemma on Google's endpoint puts its thinking in ``<thought>`` tags
-    inside the answer's text (13 Dec)."""
+    inside the answer's text (13 Dec). Thinking that isn't closed runs to the end of the text."""
     text = content or ""
     thoughts = [m.group(1).strip() for m in _THOUGHT.finditer(text)]
     rest = _THOUGHT.sub("", text).strip()

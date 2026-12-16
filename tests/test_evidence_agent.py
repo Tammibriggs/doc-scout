@@ -502,6 +502,12 @@ def test_without_a_dsn_or_the_sdk_nothing_is_traced(monkeypatch):
 def test_messages_are_shown_in_sentrys_parts_shape():
     assert tracing.split_thought("<thought>a</thought>b") == ("a", "b") and tracing.split_thought("<thought>cut off") == ("cut off", "")
     assert tracing.split_thought(None) == ("", "")
+    # 14 Dec: Google also opens the thinking with "<thought" and a line break, the ">" on the next line or nowhere.
+    assert tracing.split_thought("<thought\nThe search found it.") == ("The search found it.", "")
+    assert tracing.split_thought("<thought\n>So the spec lacks it.") == ("So the spec lacks it.", "")
+    assert tracing.split_thought("<thoughts>a") == ("", "<thoughts>a")  # another word is text
+    assert tracing.parts_message({"role": "assistant", "content": "<thought\nWait, check the spec."})["parts"] == [
+        {"type": "reasoning", "content": "Wait, check the spec."}]  # fmt: skip
     assert tracing.parts_message({"role": "system", "content": "x"}) is None
     assert tracing.parts_message({"role": "user", "content": "hi"}) == {"role": "user", "parts": [{"type": "text", "content": "hi"}]}
     assert tracing.parts_message({"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "function": {"name": "f", "arguments": "{bad"}}]})["parts"] == [

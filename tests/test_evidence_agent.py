@@ -717,6 +717,11 @@ def test_picks_are_checked_three_at_a_time_each_with_its_own_client_and_saved_in
     assert any(line.startswith("  [b/two] issue #954 counts: Submission.data lacked a description") for line in lines)  # each thread's line names its repo
     assert any(line.startswith("=> c/three: strong (the trial: strong)") for line in lines)
     assert sdk.traces == 3 and {c for c in sdk.conversations if c} == {evidence.conversation_id(settings().run_id, r, THREAD) for r in repos}
+    assert record["totals"]["parallel"] == 3 and record["totals"]["pick_seconds"] == round(sum(p["seconds"] for p in record["picks"]), 1)
+    # 16 Dec: a run of 3h06m, 2 at a time, printed the picks' times added up (6h04m) as its own
+    two = evidence.run_totals([{"seconds": 3600.0, "threads_read": 12}, {"seconds": 1800.0, "threads_read": 4}], 3000.0, 2)
+    assert evidence.totals_lines(two)[0] == "2 picks; 16 threads read in 50m00s, 2 at a time (the picks took 1h30m in all)"
+    assert evidence.totals_lines(evidence.run_totals([{"seconds": 90.0, "threads_read": 1}]))[0] == "1 pick; 1 thread read in 1m30s"
 
     args = {"settings": settings(run_id="r3"), "provider": "openai", "now": NOW, "data_root": tmp_path / "data", "files": FileCache(tmp_path / "cache"),
             "about": {}, "say": lambda line: None, "parallel": 2}  # fmt: skip

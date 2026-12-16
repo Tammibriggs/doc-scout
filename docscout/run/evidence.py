@@ -210,7 +210,9 @@ def pick_totals(out: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def run_totals(picks: list[dict[str, Any]]) -> dict[str, Any]:
+def run_totals(picks: list[dict[str, Any]], run_seconds: float | None = None, parallel: int = 1) -> dict[str, Any]:
+    """The run's totals. ``run_seconds`` is how long the run took; without it, the picks' times
+    added up, which is the same one at a time. Several at a time, the picks' times add up to more."""
     each = [pick_totals(p) for p in picks]
     total: dict[str, Any] = {}
     for t in each:
@@ -224,7 +226,9 @@ def run_totals(picks: list[dict[str, Any]]) -> dict[str, Any]:
     total["threads_read"] = sum(int(p.get("threads_read") or 0) for p in picks)
     total["picks"] = len(picks)
     total["picks_failed"] = sum(1 for p in picks if p.get("error"))
-    total["seconds"] = round(sum(float(p.get("seconds") or 0) for p in picks), 1)
+    total["pick_seconds"] = round(sum(float(p.get("seconds") or 0) for p in picks), 1)
+    total["seconds"] = total["pick_seconds"] if run_seconds is None else round(run_seconds, 1)
+    total["parallel"] = parallel
     return total
 
 
@@ -257,8 +261,10 @@ def totals_lines(t: dict[str, Any]) -> list[str]:
         return []
     models = ", ".join(f"{m} {n}" for m, n in sorted(t.get("models", {}).items(), key=lambda x: -x[1])) or "none"
     failed = f", {t['picks_failed']} stopped by an error" if t.get("picks_failed") else ""
+    at_once = int(t.get("parallel") or 1)
+    took = _duration(t.get("seconds", 0)) + (f", {at_once} at a time (the picks took {_duration(t.get('pick_seconds', 0))} in all)" if at_once > 1 else "")
     return [
-        f"{_n(t['picks'], 'pick')}{failed}; {_n(t.get('threads_read', 0), 'thread')} read in {_duration(t.get('seconds', 0))}",
+        f"{_n(t['picks'], 'pick')}{failed}; {_n(t.get('threads_read', 0), 'thread')} read in {took}",
         f"Model calls: {t.get('model_calls', 0)} ({models}): {t.get('failed_calls', 0)} failed, {t.get('retried_calls', 0)} answered after a retry"
         + (f", {_n(int(t['reconnects']), 'dropped connection')} waited out" if t.get("reconnects") else "")
         + (f"; a call took {t['call_seconds_median']} s (median), {t['call_seconds_p95']} s (95th percentile)" if t.get("call_seconds_median") is not None else ""),
@@ -287,6 +293,7 @@ def run(gh: GitHub, rest: Any, client: Any, tracer: Tracer, repos: list[tuple[st
     ``make_client`` makes them. A dropped connection is waited out once the model has answered
     (``reconnect``, one for the run by default). Raises LLMUnavailable."""
     reconnect = reconnect or evidence_agent.Reconnect()
+    started = time.monotonic()
     workers = max(1, min(parallel, len(repos)))
     if workers > 1 and make_client is None:
         raise ValueError("checking picks in parallel needs make_client, for a model client per worker")
@@ -314,7 +321,7 @@ def run(gh: GitHub, rest: Any, client: Any, tracer: Tracer, repos: list[tuple[st
         record["stopped"] = "interrupted"
         raise
     finally:
-        record["totals"] = run_totals(record["picks"])
+        record["totals"] = run_totals(record["picks"], time.monotonic() - started, workers)
         record["finished"] = datetime.now(now.tzinfo).isoformat(timespec="seconds")
         path = save_run(data_root, record)
         tracer.flush()

@@ -12,7 +12,7 @@ Templates escape every value (Jinja2 autoescape), and links are only the GitHub 
 :mod:`docscout.hosted.picks`.
 
 The API (``/api``, 16 Nov) gives every open pick as JSON, free and read-only, for the contribution
-skill (``skills/propose-api-docs-contribution``) and anyone's AI agent: the website's filters,
+skill (``skills/find-api-docs-to-contribute``) and anyone's AI agent: the website's filters,
 search and orders, in pages, and one pick in full. Free for now, so it bypasses the website's
 paywall; payments are still in Stripe's test mode. It reads the list from Atlas once per
 published version.
@@ -283,7 +283,7 @@ def create_app(
                 },
                 f"{base}/api/picks/{{owner}}/{{repo}}": {"what": "one open pick with every field the website shows"},
             },
-            "skill": "https://github.com/Tammibriggs/doc-scout/tree/main/skills/propose-api-docs-contribution",
+            "skill": "https://github.com/Tammibriggs/doc-scout/tree/main/skills/find-api-docs-to-contribute",
         })
 
     async def api_picks(request: Request) -> Response:

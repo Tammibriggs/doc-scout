@@ -41,6 +41,11 @@ class LLMDisconnected(LLMError):
     may wait and ask again, as after a dropped connection (``docscout evidence`` does)."""
 
 
+class LLMLimitReached(LLMUnavailable):
+    """A limit of the provider is used up for longer than a run can wait, such as a day's. The
+    fallback model isn't asked instead: a run it answered couldn't be compared with the others."""
+
+
 class Review(BaseModel):
     project_type: ProjectType
     api_style: ApiStyle

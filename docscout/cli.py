@@ -612,6 +612,7 @@ def _cmd_evidence(cfg: Config, args: argparse.Namespace) -> int:
     from docscout.find.sources import github_full_name
     from docscout.llm import make_chat_client
     from docscout.llm.base import LLMUnavailable
+    from docscout.llm.pacing import Pacer
     from docscout.run import evidence
 
     trial = args.trial is not None
@@ -659,8 +660,10 @@ def _cmd_evidence(cfg: Config, args: argparse.Namespace) -> int:
                                  label=args.label or "", fresh=args.fresh)  # fmt: skip
     provider = tracing.provider_name(llm_cfg)
     about = {"trial": trial, "model": llm_cfg["model"], "fallback_model": llm_cfg.get("fallback_model") or None, "provider": provider}
+    pacer = Pacer()  # one for the run: the provider's limit is for all the projects together
+
     def new_client() -> Any:  # one per project checked at the same time
-        return make_chat_client(llm_cfg, api_key=cfg.secret(llm_cfg["api_key_env"]))
+        return make_chat_client(llm_cfg, api_key=cfg.secret(llm_cfg["api_key_env"]), pacer=pacer)
 
     client = new_client()
     tracer = tracing.setup(cfg.secret("SENTRY_DSN"), environment="eval" if trial else "local", release=f"docscout@{__version__}")
@@ -829,7 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--label", help='a name for the run, e.g. "before"')
     p.add_argument("--max-threads", type=int, help="threads to read at most for each project (default: [evidence] max_threads)")
     p.add_argument("--max-rounds", type=int, help="model calls at most for each thread (default: [evidence] max_rounds)")
-    p.add_argument("--parallel", type=int, metavar="N", help="projects checked at a time (default: [evidence] parallel, 2); 1 if the model's provider often answers 429")
+    p.add_argument("--parallel", type=int, metavar="N", help="projects checked at a time (default: [evidence] parallel, 2); together they stay under the provider's tokens a minute")
     p.set_defaults(func=_cmd_evidence)
 
     p = sub.add_parser("bench-llm", help="measure LLM speed and memory on this machine")

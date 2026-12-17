@@ -6,7 +6,20 @@ import logging
 from typing import Any
 
 from docscout.errors import ConfigError
-from docscout.llm.base import ClaimCheck, ClaimContext, Draft, HelpAnswer, HelpContext, LLMClient, LLMError, LLMUnavailable, RepoContext, Review, apply_review
+from docscout.llm.base import (
+    ClaimCheck,
+    ClaimContext,
+    Draft,
+    HelpAnswer,
+    HelpContext,
+    LLMClient,
+    LLMError,
+    LLMLimitReached,
+    LLMUnavailable,
+    RepoContext,
+    Review,
+    apply_review,
+)
 
 __all__ = ["Draft", "LLMClient", "LLMError", "LLMUnavailable", "RepoContext", "Review", "apply_review", "make_client"]
 
@@ -50,6 +63,8 @@ class FallbackClient:
             answer = self.primary.chat(messages, tools, temperature=temperature)  # type: ignore[attr-defined]
             self.name = self.primary.name
             return answer
+        except LLMLimitReached:  # a day's limit: the run stops, instead of going on with the other model
+            raise
         except LLMError as exc:  # as in _ask: busy, down, unknown or malformed; a bad key fails both
             log.info("%s couldn't answer (%s); asking %s", self.primary.name, exc, self.fallback.name)
         self.name = self.fallback.name  # before asking, so a failure is the fallback's, with its attempts
@@ -59,6 +74,11 @@ class FallbackClient:
     def last_statuses(self) -> list[int]:
         """The attempts of the last request, the fallback's after the primary's."""
         return list(getattr(self.primary, "last_statuses", [])) + (list(getattr(self.fallback, "last_statuses", [])) if self.name == self.fallback.name else [])
+
+    @property
+    def last_waited(self) -> float:
+        """Seconds the last request waited for the provider's limits, on both models if both were asked."""
+        return getattr(self.primary, "last_waited", 0.0) + (getattr(self.fallback, "last_waited", 0.0) if self.name == self.fallback.name else 0.0)
 
     def unload(self) -> None:
         self.primary.unload()
@@ -79,24 +99,27 @@ def make_client(llm_cfg: dict[str, Any], api_key: str | None = None) -> LLMClien
     return client
 
 
-def make_chat_client(llm_cfg: dict[str, Any], api_key: str | None = None) -> Any:
+def make_chat_client(llm_cfg: dict[str, Any], api_key: str | None = None, pacer: Any = None) -> Any:
     """A client with ``chat`` for the evidence agent (M8 step 8d), which calls tools through the
     OpenAI-compatible chat API: a hosted provider as configured, or Ollama's own OpenAI-compatible
     endpoint (``/v1``). With ``fallback_model``, the second model answers when the first can't.
 
     A call that times out is asked at most twice (16 Dec). With a fallback, the fallback takes the
     second try at once: in the trial's run after, 9 of the 10 calls that timed out on Gemma 4 31B
-    timed out on all 4 of its tries, 13 minutes in all, before the 26B was asked."""
+    timed out on all 4 of its tries, 13 minutes in all, before the 26B was asked.
+
+    ``pacer`` (:class:`docscout.llm.pacing.Pacer`), shared by the clients of one run, keeps them all
+    under the provider's limits (17 Dec)."""
     from docscout.llm.openai_compat import OpenAICompatClient
 
     def one(model: str, timeout_retries: int) -> OpenAICompatClient:
         base = str(llm_cfg["base_url"]).rstrip("/")
         timeout = float(llm_cfg.get("timeout_seconds", 300))
         if llm_cfg["provider"] == "ollama":
-            return OpenAICompatClient(base_url=base + "/v1", model=model, api_key=None, timeout=timeout, timeout_retries=timeout_retries)
+            return OpenAICompatClient(base_url=base + "/v1", model=model, api_key=None, timeout=timeout, timeout_retries=timeout_retries, pacer=pacer)
         if llm_cfg["provider"] != "openai_compatible":
             raise ConfigError(f"unknown LLM provider {llm_cfg['provider']!r} (use ollama or openai_compatible)")
-        return OpenAICompatClient(base_url=base, model=model, api_key=api_key, timeout=timeout, timeout_retries=timeout_retries)
+        return OpenAICompatClient(base_url=base, model=model, api_key=api_key, timeout=timeout, timeout_retries=timeout_retries, pacer=pacer)
 
     fallback = str(llm_cfg.get("fallback_model") or "").strip()
     if fallback and fallback != llm_cfg["model"]:

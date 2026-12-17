@@ -695,6 +695,20 @@ def test_a_run_waits_out_a_dropped_connection_and_counts_it(tmp_path):
     assert "1 dropped connection waited out" in evidence.totals_lines(record["totals"])[1]
 
 
+def test_the_wait_for_the_providers_limit_is_in_the_trace_and_the_totals(tmp_path):
+    snapshot(tmp_path, [THREAD])
+    sdk = SDK()
+    client = Client(reply(call("search_spec", {"words": "submission data"}, "c1")), reply(call("submit_answer", COUNTING, "c2")))
+    client.last_statuses, client.last_waited = [429, 200], 50.1018
+    record, _ = evidence.run(GitHubStub(), None, client, tracing.Tracer(sdk), [("org/app", "strong")], settings=settings(), provider="openai", now=NOW,
+                             data_root=tmp_path / "data", files=FileCache(tmp_path / "cache"), about={}, say=lambda line: None)  # fmt: skip
+    assert [s.attributes["docscout.waited_seconds"] for s in sdk.spans if s.name == "chat gemma-test"] == [50.1, 50.1]
+    assert (record["totals"]["rate_limited"], record["totals"]["waited_seconds"]) == (2, 100.2)
+    line = "The provider's limit: 2 answers of 429; calls waited 1m40s in all, counted in their times"
+    assert line in evidence.totals_lines(record["totals"])
+    assert not any("limit" in x for x in evidence.totals_lines(evidence.run_totals([{"seconds": 90.0, "threads_read": 1}])))  # nothing to say
+
+
 def test_picks_are_checked_three_at_a_time_each_with_its_own_client_and_saved_in_the_order_given(tmp_path):
     # 16 Dec: one at a time, the trial's run after took 6.7 hours, nearly all of it waiting for Gemma.
     import threading

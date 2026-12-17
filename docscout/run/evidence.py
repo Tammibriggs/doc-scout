@@ -8,8 +8,9 @@ each answer and decides (:mod:`docscout.analyze.evidence_verdict`). It stops onc
 strong. With Sentry on (:mod:`docscout.tracing`), each pick is one trace. Each run's results are
 saved, so a run after a change can be compared with the one before.
 
-Picks are checked 3 at a time by default (``[evidence] parallel``, 16 Dec): nearly all of a run's
+Picks are checked 2 at a time by default (``[evidence] parallel``, 16 Dec): nearly all of a run's
 time is spent waiting for the model, one call at a time, and picks don't depend on each other.
+Together they stay under the provider's limit of tokens a minute (:mod:`docscout.llm.pacing`).
 """
 
 from __future__ import annotations
@@ -194,6 +195,8 @@ def pick_totals(out: dict[str, Any]) -> dict[str, Any]:
         "failed_calls": sum(1 for c in calls if c.get("error")),
         "retried_calls": sum(1 for c in calls if len(c.get("attempts") or []) > 1),
         "reconnects": sum(int(c.get("reconnects") or 0) for c in calls),  # dropped connections waited out
+        "rate_limited": sum((c.get("attempts") or []).count(429) for c in calls),  # times the provider answered 429
+        "waited_seconds": round(sum(float(c.get("waited") or 0) for c in calls), 1),  # for the provider's limit; part of model_seconds
         "tool_calls": len(lookups),
         "tool_errors": sum(1 for x in lookups if x.get("error")),
         "answers": sum(1 for r in runs if r.get("answer")),
@@ -268,6 +271,8 @@ def totals_lines(t: dict[str, Any]) -> list[str]:
         f"Model calls: {t.get('model_calls', 0)} ({models}): {t.get('failed_calls', 0)} failed, {t.get('retried_calls', 0)} answered after a retry"
         + (f", {_n(int(t['reconnects']), 'dropped connection')} waited out" if t.get("reconnects") else "")
         + (f"; a call took {t['call_seconds_median']} s (median), {t['call_seconds_p95']} s (95th percentile)" if t.get("call_seconds_median") is not None else ""),
+        *([f"The provider's limit: {int(t.get('rate_limited') or 0)} answers of 429; calls waited {_duration(t.get('waited_seconds') or 0)} in all, counted in their times"]
+          if t.get("rate_limited") or t.get("waited_seconds") else []),
         f"Lookups: {t.get('tool_calls', 0)}, {t.get('tool_errors', 0)} failed. Answers: {t.get('answers', 0)}; "
         f"submit_answer calls code couldn't read: {t.get('broken_answers', 0)}; answers in text: {t.get('text_answers', 0)}",
         f"Quotes: {t.get('quotes_kept', 0)} found where they had to be, {t.get('quotes_rejected', 0)} dropped",

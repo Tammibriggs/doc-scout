@@ -240,6 +240,7 @@ class ModelCall:
     attempts: list[int] = field(default_factory=list)  # HTTP status of each attempt
     error: str = ""
     reconnects: int = 0  # dropped connections waited out before this call was answered
+    waited: float = 0.0  # of ``seconds``, those spent waiting for the provider's limit (docscout.llm.pacing)
 
 
 @dataclass
@@ -414,9 +415,10 @@ def _call(client: Any, messages: list[dict[str, Any]], tools: list[dict[str, Any
 
         def failed(exc: LLMError) -> tuple[None, ModelCall]:
             call = ModelCall(model=str(getattr(client, "name", model)).split(":", 1)[-1], seconds=round(clock() - t0, 1),
-                             attempts=list(getattr(client, "last_statuses", [])), error=str(exc)[:300], reconnects=reconnects)  # fmt: skip
+                             attempts=list(getattr(client, "last_statuses", [])), error=str(exc)[:300], reconnects=reconnects,
+                             waited=_waited(client))  # fmt: skip
             tracer.failed(span, type(exc).__name__, str(exc))
-            tracer.set(span, {"docscout.attempts": call.attempts, "docscout.reconnects": reconnects})
+            tracer.set(span, {"docscout.attempts": call.attempts, "docscout.reconnects": reconnects, "docscout.waited_seconds": call.waited})
             return None, call
 
         while True:
@@ -450,7 +452,7 @@ def _call(client: Any, messages: list[dict[str, Any]], tools: list[dict[str, Any
         call = ModelCall(model=str(data.get("model") or model), seconds=seconds, input_tokens=input_tokens, output_tokens=output_tokens,
                          thinking_tokens=thinking, finish_reason=str(choice.get("finish_reason") or ""),
                          tools=[str((c.get("function") or {}).get("name")) for c in message.get("tool_calls") or []],
-                         attempts=list(getattr(client, "last_statuses", [])), reconnects=reconnects)  # fmt: skip
+                         attempts=list(getattr(client, "last_statuses", [])), reconnects=reconnects, waited=_waited(client))  # fmt: skip
         tracer.set(span, {
             "gen_ai.response.model": call.model, "gen_ai.response.id": data.get("id"),
             "gen_ai.output.messages": parts_messages([{**message, "role": "assistant"}]),
@@ -458,8 +460,13 @@ def _call(client: Any, messages: list[dict[str, Any]], tools: list[dict[str, Any
             "gen_ai.usage.input_tokens": input_tokens, "gen_ai.usage.output_tokens": output_tokens + thinking,
             "gen_ai.usage.reasoning.output_tokens": thinking, "gen_ai.usage.total_tokens": input_tokens + output_tokens + thinking,
             "docscout.attempts": call.attempts, "docscout.retries": max(0, len(call.attempts) - 1), "docscout.reconnects": reconnects,
+            "docscout.waited_seconds": call.waited,
         })  # fmt: skip
         return data, call
+
+
+def _waited(client: Any) -> float:
+    return round(float(getattr(client, "last_waited", 0.0)), 1)
 
 
 def _tool(name: str, arguments: Any, toolbox: Toolbox, run: ThreadRun, tracer: Tracer, common: dict[str, Any], call_id: str,

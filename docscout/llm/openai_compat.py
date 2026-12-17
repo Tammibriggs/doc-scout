@@ -9,11 +9,14 @@ Gemma endpoint answered 500 or 503 to about half the requests under load.
 
 ``chat`` (M8 step 8d, 14 Dec) is a plain chat completion with tools, for the evidence agent: it
 returns the provider's answer as it came, and ``last_statuses`` keeps the status of each attempt.
+Its clients share a pacer (17 Dec, :mod:`docscout.llm.pacing`): a request waits for room in the
+provider's minute, and a 429 that says how long to wait is waited out on the same model.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Callable
 
@@ -24,6 +27,7 @@ from typing import Any
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 RETRY_WAITS = (5.0, 20.0, 60.0)  # seconds before each retry
 MAX_RETRY_AFTER = 120.0
+MAX_REFUSALS = 5  # 429s in a row that one request waits out, with a pacer, before it fails
 
 from docscout.llm.base import (
     CLAIM_SCHEMA,
@@ -38,6 +42,7 @@ from docscout.llm.base import (
     LLMConnectionError,
     LLMDisconnected,
     LLMError,
+    LLMLimitReached,
     LLMUnavailable,
     RepoContext,
     Review,
@@ -50,6 +55,9 @@ from docscout.llm.base import (
     parse_help,
     parse_review,
 )
+from docscout.llm.pacing import Pacer, estimate_tokens, read_rate_limit
+
+log = logging.getLogger(__name__)
 
 
 class OpenAICompatClient:
@@ -64,6 +72,7 @@ class OpenAICompatClient:
         retry_waits: tuple[float, ...] = RETRY_WAITS,
         timeout_retries: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        pacer: Pacer | None = None,
     ) -> None:
         self.name = f"openai_compatible:{model}"
         self.model = model
@@ -75,14 +84,16 @@ class OpenAICompatClient:
         # agent does (16 Dec), so a model that timed out hands over to its fallback sooner.
         self._timeout_retries = len(retry_waits) if timeout_retries is None else timeout_retries
         self._sleep = sleep
+        self._pacer = pacer
         self.last_statuses: list[int] = []  # each attempt of the last request: [503, 503, 200]
+        self.last_waited = 0.0  # seconds the last request waited for the provider's limit, with a pacer
 
     def _post(self, payload: dict) -> httpx.Response:
-        self.last_statuses = []
+        self.last_statuses, self.last_waited = [], 0.0
         timeouts = 0
         for wait in (*self._retry_waits, None):
             try:
-                resp = self._client.post("/chat/completions", json=payload)
+                resp = self._send(payload)
             except httpx.ConnectError as exc:
                 raise LLMConnectionError(f"Can't connect to the LLM provider at {self._client.base_url}. Check the address (--base-url) and your connection.") from exc
             except httpx.TimeoutException as exc:  # seen 16 Oct: a busy endpoint that never answered
@@ -101,6 +112,35 @@ class OpenAICompatClient:
                 return resp
             self._sleep(_retry_after(resp) or wait)
         raise AssertionError("unreachable")
+
+    def _send(self, payload: dict) -> httpx.Response:
+        """One try. With a pacer, the request waits for its turn first, and a 429 that says how long
+        to wait isn't a failed try: the request waits and is sent again. Raises LLMLimitReached for
+        a limit a run can't wait out, such as a day's."""
+        if self._pacer is None:
+            return self._client.post("/chat/completions", json=payload)
+        turn = self._pacer.turn(self.model, estimate_tokens(payload))
+        for _ in range(MAX_REFUSALS):
+            self.last_waited += self._pacer.wait(turn)
+            resp = self._client.post("/chat/completions", json=payload)
+            if resp.status_code == 200 and (counted := _input_tokens(resp)):
+                self._pacer.counted(turn, counted)
+            if resp.status_code != 429:
+                return resp
+            limit = read_rate_limit(resp)
+            whole = f" The whole answer: {' '.join(resp.text.split())}" if self._pacer.first(self.model, limit) else ""
+            if limit.too_long:
+                self.last_statuses.append(429)
+                log.warning("%s answered 429, for a limit a run can't wait out (%s).%s", self.model, limit.name or "no name given", whole)
+                raise LLMLimitReached(f"{self.model} reached a limit that's too long to wait out (429): {_provider_message(resp)}")
+            if limit.wait is None:  # it doesn't say how long, so it's tried again as a busy answer
+                return resp
+            self.last_statuses.append(429)
+            wait = self._pacer.refused(turn, limit)
+            log.info("%s answered 429 (%s): every request to it waits %.0f s.%s", self.model, limit.name or "no name given", wait, whole)
+            if limit.tokens and turn.tokens > limit.tokens:
+                raise LLMError(f"LLM provider error 429: the request has about {turn.tokens:,} input tokens, and {self.model} takes {limit.tokens:,} a minute")
+        raise LLMError(f"LLM provider error 429: refused {MAX_REFUSALS} times in a row, after the waits the provider asked for")
 
     def review(self, ctx: RepoContext, readme_chars: int = 1500, think: bool = False) -> Review:
         # Hosted reasoning models decide on thinking themselves; there's no common switch for it.
@@ -182,6 +222,14 @@ def _provider_message(resp: httpx.Response) -> str:
         return str(body["error"]["message"])[:300]
     except (ValueError, KeyError, IndexError, TypeError):
         return resp.text[:200]
+
+
+def _input_tokens(resp: httpx.Response) -> int | None:
+    """The provider's own count of a request's input tokens, or None."""
+    try:
+        return int(resp.json()["usage"]["prompt_tokens"])
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _retry_after(resp: httpx.Response) -> float | None:

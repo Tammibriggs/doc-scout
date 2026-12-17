@@ -248,7 +248,7 @@ For each candidate, check these on GitHub, and give each one you rule out a line
   - install and download commands: `curl … | sh`, `curl … | bash`, or URLs on raw.githubusercontent.com, GitHub releases or get.docker.com;
   - files in hidden folders such as `.agents/`, `.claude/` or `.cursor/`, which hold instructions for AI coding agents;
   - design records, audits and proposals.
-- **Compare with the code when you can.** Prose docs only show the endpoints they mention. If the routes in the code (a router file, controllers, handlers) include endpoints the docs leave out, the missing endpoints are often the biggest gap. Count them and link the routes file.
+- **Compare with the code when you can.** Prose docs only show the endpoints they mention. If the routes in the code (a router file, controllers, handlers) include endpoints the docs leave out, the missing endpoints are often the biggest gap. Count them and link the routes file. **First check whether they were left out on purpose:** look on the page, in the README and in the maintainers' replies for a note that calls them unstable, internal or subject to change. If there is one, they aren't the gap, so measure the endpoints the docs do cover. In testing, a page covered 2 of 27 calls and said only those were stable: the real gap was in one of the 2.
 - **Docs elsewhere:** before calling docs thin or missing, check:
   - the homepage;
   - docs links in the README, but only addresses that belong to the project or its owner (badges, package registries and a framework's docs don't count);
@@ -349,6 +349,12 @@ Hand over the draft with the link and the quote behind every claim in it, and ma
 - The cited issues support what the draft says about them.
 - The writer knows what you couldn't check.
 - Fewer solid picks are better than many weak ones.
+- **Check the final wording again, sentence by sentence,** in any text the writer will publish (an issue, a comment, a post), after the last edit:
+  - open each page as it is now, instead of relying on your notes;
+  - compare the date of every quote and incident with the page's history;
+  - read the sentences together, since two true ones side by side can suggest something false.
+
+  In testing, a published post quoted a maintainer from before the page existed, although the research had already ruled that thread out. It also suggested that a user had followed advice the docs didn't give until later.
 
 ## DocScout's known misreads
 
@@ -358,7 +364,7 @@ Check these when they come up:
 - The measured spec may not be the project's public API: an internal service behind a secret key, or another project's spec kept for compatibility tests.
 - A generated spec can be labeled hand-written when the sign is somewhere DocScout doesn't look: a framework that exports it with nothing in the repo saying so (ASP.NET, drf-spectacular), a test that fails when it goes stale, or an export script outside the spec's folder. The fix then goes in the code.
 - Authentication can be counted as missing on every endpoint when the README states it once for all of them.
-- In a prose reference, endpoints the page leaves out entirely aren't counted. Compare with the routes in the code: they're often the biggest gap.
+- In a prose reference, endpoints the page leaves out entirely aren't counted. Compare with the routes in the code: they're often the biggest gap, unless they were left out on purpose (step 5).
 - An offer a maintainer approved isn't counted as a claim unless it's on a help request.
 - A repo can have several specs, one per service for example, and DocScout measures one of them. Users' questions can be about another: check the specs beside it before saying a pick has no evidence.
 - `requirements` comes only from the repo's own CONTRIBUTING file and pull request template. A CLA, a DCO or an AI policy set in the owner's `.github` repo is missed.

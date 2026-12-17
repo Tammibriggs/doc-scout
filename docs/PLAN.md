@@ -895,6 +895,9 @@ The public skill gets the same rules (6e). The comparison rounds keep the number
 - **Unchanged:** the skill doesn't read DocScout's evidence (section 23, decision 4). Where section 23 says "the contribution skill", it now means this one.
 - **Around it:** `/api` links to the merged skill, and `tests/test_skills.py` checks that the folder it links to exists. The comparison's round 3 links now point to the public skill at `1aaec67`, since the file at that path is now the merged skill.
 - **On `main` since 17 Dec,** ahead of the rest of `m8-evidence`, so the README's install command and `/api` give the merged skill. When `m8-evidence` is merged, keep its version of the lines both branches changed.
+- **Two rules from the first public post (17 Dec).** A LinkedIn post showing three of the skill's picks (OSV.dev, Vikunja, Backrest) was published with errors the skill hadn't prevented, so it now says to:
+  - check whether missing endpoints were left out on purpose before counting them as the gap. Backrest's API page covers 2 of 27 calls and calls only those stable, so the other 25 aren't the gap;
+  - check the final wording sentence by sentence, against the live pages and the date of each quote. The post quoted Backrest's owner from before the API page existed, and suggested that a Vikunja user had followed advice the docs didn't give until later.
 
 **Risks:**
 

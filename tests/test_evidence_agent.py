@@ -737,6 +737,7 @@ def test_the_trial_is_compared_with_the_verdicts_settled_by_hand():
     projects = evidence.trial_projects(evidence.TRIAL_FIXTURE)
     assert len(projects) == 23 and projects[0] == ("Forceu/Gokapi", "strong") and ("felixmosh/bull-board", "history") in projects
     assert evidence.trial_projects(evidence.TRIAL_FIXTURE, ["opnform/opnform"]) == [("OpnForm/OpnForm", "some")]  # expected since 14 Dec
+    assert evidence.trial_projects(evidence.TRIAL_FIXTURE, ["ampache/ampache"]) == [("ampache/ampache", "some")]  # expected since 17 Dec
     picks = [{"repo": "a/a", "expected": "strong", "verdict": "strong"}, {"repo": "b/b", "expected": "strong", "verdict": "some"},
              {"repo": "c/c", "expected": "none", "verdict": "strong"}, {"repo": "d/d", "expected": "history", "verdict": "history"}]  # fmt: skip
     assert evidence.trial_lines(picks) == [

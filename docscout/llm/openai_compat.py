@@ -9,8 +9,8 @@ Gemma endpoint answered 500 or 503 to about half the requests under load.
 
 ``chat`` (M8 step 8d, 14 Dec) is a plain chat completion with tools, for the evidence agent: it
 returns the provider's answer as it came, and ``last_statuses`` keeps the status of each attempt.
-Its clients share a pacer (17 Dec, :mod:`docscout.llm.pacing`): a request waits for room in the
-provider's minute, and a 429 that says how long to wait is waited out on the same model.
+Its clients share a pacer (17 Dec, :mod:`docscout.llm.pacing`): a request waits for room under the
+provider's tokens a minute, and a 429 that says how long to wait is waited out on the same model.
 """
 
 from __future__ import annotations

@@ -88,7 +88,7 @@ def together(clock, *work):
 # ---------------------------------------------------------------------- what a 429 says
 
 
-def test_googles_429_names_its_limit_and_when_its_next_minute_starts():
+def test_googles_429_names_its_limit_and_how_long_to_wait():
     # The wait is in the message; the details round it down, and a request sent then would be refused again.
     assert read_rate_limit(google_429()) == RateLimit(wait=47.101761022, name=A_MINUTE, tokens=16000, too_long=False)
     assert read_rate_limit(google_429(wait="512.3ms", delay="0s")).wait == pytest.approx(0.5123)
@@ -129,7 +129,7 @@ def test_a_requests_tokens_are_estimated_from_all_the_text_sent():
 
 
 def refused_at_first(clock, model="gemma", wait=10.0):
-    """A pacer whose first request got a 429: the provider's next minute starts at ``wait``."""
+    """A pacer whose first request got a 429: the provider asks it to wait until ``wait``, where the minutes it counts start."""
     pacer = Pacer(clock=clock, sleep=clock.sleep)
     turn = pacer.turn(model, 5000)
     assert pacer.wait(turn) == 0.0  # nothing waits before the first 429
@@ -138,7 +138,7 @@ def refused_at_first(clock, model="gemma", wait=10.0):
 
 
 def sent(requests):
-    """When each request, as (the second it comes, its tokens), is sent, with the provider's minutes starting at 10 s, 70 s, …"""
+    """When each request, as (the second it comes, its tokens), is sent, with minutes starting at 10 s, 70 s, …"""
     clock, times = SharedClock(len(requests)), {}
     pacer = refused_at_first(clock)
 
@@ -152,7 +152,7 @@ def sent(requests):
     return times
 
 
-def test_after_a_429_requests_wait_for_the_providers_next_minute_and_each_takes_15000_tokens():
+def test_after_a_429_requests_wait_as_long_as_it_says_and_each_minute_takes_15000_tokens():
     # 15/16 of the limit, from 3 s after the minute starts. What fits goes at once, first come first served.
     assert sent({"a": (0, 5000), "b": (1, 5000), "c": (2, 5000), "d": (3, 5000)}) == {"a": 13, "b": 13, "c": 13, "d": 73}
     # One too large for what's left waits for the next minute, and a smaller one behind it doesn't have to.
@@ -250,12 +250,13 @@ def test_a_429_that_doesnt_say_how_long_is_retried_as_a_busy_answer():
     assert asked == ["31b"] * 3 and client.last_statuses == [429, 503, 200] and clock.now == 25.0  # 5 s, then 20 s
 
 
-def test_three_projects_at_a_time_are_refused_only_at_first_and_when_googles_minutes_move():
-    # Google as measured on 17 Dec: fixed minutes of 16,000 tokens, a request's own included, whose start moves now and then.
+def test_three_projects_at_a_time_are_rarely_refused_and_never_lose_a_call_to_googles_limit():
+    # Google as measured on 17 Dec: fixed minutes of 16,000 tokens, a request's own included, that don't start with the clock's
+    # and move now and then. The wait it states ends at the clock's next minute, so it doesn't tell where its own starts.
     calls = [(2000, 24.0), (7500, 80.0), (4500, 50.0), (3000, 16.0), (6000, 62.0)]  # tokens, and the seconds an answer takes
 
-    def refused(with_pacer):
-        clock, minutes, refusals = SharedClock(3), {}, []
+    def ask_google(with_pacer):
+        clock, minutes, refusals, lost = SharedClock(3), {}, [], []
         pacer = Pacer(clock=clock, sleep=clock.sleep) if with_pacer else None
 
         def project(first):
@@ -265,8 +266,7 @@ def test_three_projects_at_a_time_are_refused_only_at_first_and_when_googles_min
                 start = 25.0 if clock.now < 700 else 51.0
                 minute = (start, math.floor((clock.now - start) / 60))
                 if minutes.get(minute, 0) + asking["tokens"] > 16000:
-                    refusals.append(round(clock.now))
-                    left = start + 60 * (minute[1] + 1) - clock.now
+                    left = 60 - clock.now % 60
                     clock.sleep(0.5)
                     return google_429(wait=f"{left:.9f}s", delay=f"{int(left)}s")
                 minutes[minute] = minutes.get(minute, 0) + asking["tokens"]
@@ -278,15 +278,19 @@ def test_three_projects_at_a_time_are_refused_only_at_first_and_when_googles_min
             clock.sleep(first)  # they don't start in the same instant
             for i in range(25):
                 asking["tokens"], asking["seconds"] = calls[(first + i) % len(calls)]
-                with contextlib.suppress(LLMError):  # without a pacer, a call can be refused again after its 3 retries
+                try:
                     client.chat([{"role": "user", "content": "x" * int(asking["tokens"] * 3.6)}])
+                except LLMError:  # the evidence agent would ask the other model
+                    lost.append(client.last_statuses)
+                refusals.append(client.last_statuses.count(429))
 
         together(clock, *(lambda first=first: project(first) for first in range(3)))
-        return refusals
+        return sum(refusals), max(refusals), len(lost)
 
-    first, moved = refused(with_pacer=True)
-    assert first < 60 and moved > 700
-    assert len(refused(with_pacer=False)) > 20
+    refused, for_one_call, lost = ask_google(with_pacer=True)
+    assert refused < 10 and for_one_call <= 2 and lost == 0
+    refused, _, lost = ask_google(with_pacer=False)  # waits of 5, 20 and 60 s, and then the call fails
+    assert refused > 30 and lost > 0
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the user folders come from the XDG variables on Linux")
@@ -297,14 +301,16 @@ def test_the_projects_one_command_checks_share_one_pacer(tmp_path, monkeypatch):
     for folder in ("CONFIG", "DATA", "CACHE"):
         monkeypatch.setenv(f"XDG_{folder}_HOME", str(tmp_path / folder.lower()))
     monkeypatch.delenv("SENTRY_DSN", raising=False)
-    clients = []
+    clients, at_a_time = [], []
 
-    def run(gh, rest, client, tracer, repos, *, make_client, **others):
+    def run(gh, rest, client, tracer, repos, *, make_client, parallel, **others):
         clients.extend([client, make_client(), make_client()])
+        at_a_time.append(parallel)
         return {"picks": [], "totals": {}}, tmp_path / "run.json"
 
     monkeypatch.setattr(evidence, "run", run)
     monkeypatch.setattr(cli, "_github", lambda cfg: contextlib.nullcontext())
-    assert cli.main(["evidence", "org/app", "org/api", "--parallel", "2"]) == 0
+    assert cli.main(["evidence", "org/app", "org/api"]) == 0
+    assert at_a_time == [3]  # by default, since the trial's run of 17 Dec
     pacers = {getattr(c, "primary", c)._pacer for c in clients}
     assert len(clients) == 3 and len(pacers) == 1 and isinstance(pacers.pop(), Pacer)

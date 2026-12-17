@@ -709,6 +709,14 @@ def test_the_wait_for_the_providers_limit_is_in_the_trace_and_the_totals(tmp_pat
     assert not any("limit" in x for x in evidence.totals_lines(evidence.run_totals([{"seconds": 90.0, "threads_read": 1}])))  # nothing to say
 
 
+def test_the_totals_tell_the_calls_that_failed_from_those_that_needed_another_try():
+    # 17 Dec: of 18 calls that needed another try, 4 failed, yet the line read "4 failed, 18 answered after a retry"
+    calls = [{"model": "m", "seconds": 1.0, "attempts": attempts, "error": error}
+             for attempts, error in [([200], ""), ([429, 200], ""), ([0, 0, 0], "the LLM provider didn't answer in time")]]  # fmt: skip
+    totals = evidence.run_totals([{"seconds": 3.0, "threads_read": 1, "threads": [{"run": {"calls": calls}}]}])
+    assert evidence.totals_lines(totals)[1].startswith("Model calls: 3 (m 3): 2 needed more than one try, 1 failed; a call took 1.0 s (median)")
+
+
 def test_picks_are_checked_three_at_a_time_each_with_its_own_client_and_saved_in_the_order_given(tmp_path):
     # 16 Dec: one at a time, the trial's run after took 6.7 hours, nearly all of it waiting for Gemma.
     import threading

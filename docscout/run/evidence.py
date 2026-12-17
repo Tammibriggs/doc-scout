@@ -8,9 +8,9 @@ each answer and decides (:mod:`docscout.analyze.evidence_verdict`). It stops onc
 strong. With Sentry on (:mod:`docscout.tracing`), each pick is one trace. Each run's results are
 saved, so a run after a change can be compared with the one before.
 
-Picks are checked 2 at a time by default (``[evidence] parallel``, 16 Dec): nearly all of a run's
-time is spent waiting for the model, one call at a time, and picks don't depend on each other.
-Together they stay under the provider's limit of tokens a minute (:mod:`docscout.llm.pacing`).
+Picks are checked 3 at a time by default (``[evidence] parallel``, 17 Dec; 2 before): nearly all of a
+run's time is spent waiting for the model, one call at a time, and picks don't depend on each other.
+Together they share the provider's limit of tokens a minute (:mod:`docscout.llm.pacing`).
 """
 
 from __future__ import annotations
@@ -193,7 +193,7 @@ def pick_totals(out: dict[str, Any]) -> dict[str, Any]:
     return {
         "model_calls": len(calls),
         "failed_calls": sum(1 for c in calls if c.get("error")),
-        "retried_calls": sum(1 for c in calls if len(c.get("attempts") or []) > 1),
+        "retried_calls": sum(1 for c in calls if len(c.get("attempts") or []) > 1),  # the failed ones too
         "reconnects": sum(int(c.get("reconnects") or 0) for c in calls),  # dropped connections waited out
         "rate_limited": sum((c.get("attempts") or []).count(429) for c in calls),  # times the provider answered 429
         "waited_seconds": round(sum(float(c.get("waited") or 0) for c in calls), 1),  # for the provider's limit; part of model_seconds
@@ -268,7 +268,7 @@ def totals_lines(t: dict[str, Any]) -> list[str]:
     took = _duration(t.get("seconds", 0)) + (f", {at_once} at a time (the picks took {_duration(t.get('pick_seconds', 0))} in all)" if at_once > 1 else "")
     return [
         f"{_n(t['picks'], 'pick')}{failed}; {_n(t.get('threads_read', 0), 'thread')} read in {took}",
-        f"Model calls: {t.get('model_calls', 0)} ({models}): {t.get('failed_calls', 0)} failed, {t.get('retried_calls', 0)} answered after a retry"
+        f"Model calls: {t.get('model_calls', 0)} ({models}): {t.get('retried_calls', 0)} needed more than one try, {t.get('failed_calls', 0)} failed"
         + (f", {_n(int(t['reconnects']), 'dropped connection')} waited out" if t.get("reconnects") else "")
         + (f"; a call took {t['call_seconds_median']} s (median), {t['call_seconds_p95']} s (95th percentile)" if t.get("call_seconds_median") is not None else ""),
         *([f"The provider's limit: {int(t.get('rate_limited') or 0)} answers of 429; calls waited {_duration(t.get('waited_seconds') or 0)} in all, counted in their times"]

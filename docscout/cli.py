@@ -636,7 +636,7 @@ def _cmd_evidence(cfg: Config, args: argparse.Namespace) -> int:
                 print(f"Expected OWNER/REPO or a GitHub URL, got {given!r}", file=sys.stderr)
                 return 2
             repos.append((name, None))
-    parallel = args.parallel if args.parallel is not None else int(cfg["evidence"].get("parallel", 2))
+    parallel = args.parallel if args.parallel is not None else int(cfg["evidence"].get("parallel", 3))
     if parallel < 1:
         print(f"--parallel takes 1 or more projects at a time, got {parallel}", file=sys.stderr)
         return 2
@@ -832,7 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--label", help='a name for the run, e.g. "before"')
     p.add_argument("--max-threads", type=int, help="threads to read at most for each project (default: [evidence] max_threads)")
     p.add_argument("--max-rounds", type=int, help="model calls at most for each thread (default: [evidence] max_rounds)")
-    p.add_argument("--parallel", type=int, metavar="N", help="projects checked at a time (default: [evidence] parallel, 2); together they stay under the provider's tokens a minute")
+    p.add_argument("--parallel", type=int, metavar="N", help="projects checked at a time (default: [evidence] parallel, 3); together they share the provider's tokens a minute")
     p.set_defaults(func=_cmd_evidence)
 
     p = sub.add_parser("bench-llm", help="measure LLM speed and memory on this machine")

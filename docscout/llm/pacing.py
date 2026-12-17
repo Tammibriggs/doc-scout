@@ -10,11 +10,16 @@ the trial's runs of 16 and 17 Dec, whose times and statuses Sentry keeps:
   start moved 4 times in 6 hours.
 - A request's own tokens count: it's refused when it would take the minute past the limit.
 
-That explains all but 38 of the 1,349 answers. A 429 names the limit and says when the next minute
-starts ("Please retry in 47.1s"). So requests go at once until the first 429, and after it the pacer
-counts in the provider's own minutes, and keeps each under 15/16 of the limit: 15,000 tokens. Another
-429 means the minutes moved, or an estimate was too low: requests wait for the next minute, and the
-counting starts again from there.
+That explains all but 38 of the 1,349 answers. A 429 names the limit and says how long to wait
+("Please retry in 47.1s"), but all 7 seen on 17 Dec point to the clock's next minute, not to where
+Google's count starts again. So the pacer can't tell where Google's minutes start. Requests go at once
+until the first 429; after it, the pacer counts in the clock's minutes, and keeps each under 15/16 of
+the limit: 15,000 tokens.
+
+The end of one of those and the start of the next can still pass 16,000 in one of Google's minutes, so
+a 429 comes now and then (5 in the trial's run of 2 h 31 min, 3 projects at a time), and every request
+waits it out. By then Google's count has started again: one of the clock's minutes alone never passes
+the limit, so the minute that was full began in the one before.
 """
 
 from __future__ import annotations
@@ -34,7 +39,7 @@ import httpx
 
 MINUTE = 60.0
 SHARE = 15 / 16  # of the provider's limit: the rest covers the estimates
-MARGIN = 3.0  # seconds into the provider's next minute before anything is sent; its own wait can be rounded down (47.1 s as "47s")
+MARGIN = 3.0  # seconds after the provider's wait, and into each minute, before anything is sent; the wait can be rounded down (47.1 s as "47s")
 OVERLAP = 2.0  # a request sent this late in a minute may reach the provider in the next one, so it counts in both
 MAX_WAIT = 120.0  # a provider that asks for longer isn't counting by the minute
 # Against Google's count for 410 calls of the trial's run of 17 Dec, this is 4% under to 7% over, 9 times in 10.
@@ -47,7 +52,7 @@ _UNITS = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 0.001}
 
 @dataclass(frozen=True)
 class RateLimit:
-    """What a 429 says: the limit that was hit, and when the provider takes requests again."""
+    """What a 429 says: the limit that was hit, and how long to wait."""
 
     wait: float | None  # seconds; None when it doesn't say
     name: str = ""  # the provider's name for it: "GenerateContentPaidTierInputTokensPerModelPerMinute"
@@ -113,7 +118,7 @@ class _Model:
     line: list[Turn] = field(default_factory=list)  # waiting to be sent, first come first
     sent: list[Turn] = field(default_factory=list)  # sent, until their minute is over
     budget: int | None = None  # tokens to send in a minute; None until a 429 names the provider's limit
-    minute: float = 0.0  # the start of one of the provider's minutes
+    minute: float = 0.0  # where the minutes counted start: the end of the last wait the provider asked for
     held: float = -math.inf  # after a 429, nothing goes before this
 
 

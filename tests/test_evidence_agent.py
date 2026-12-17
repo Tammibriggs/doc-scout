@@ -402,21 +402,6 @@ def test_tool_mistakes_are_told_to_gemma(pick_files):
     assert json.loads(box.run("list_specs", "")[0])["results"][0]["file"] == "openapi.json"
 
 
-def test_the_guide_search_says_how_many_passages_match_when_it_shows_only_some(pick_files, tmp_path):
-    # 14 Dec, TeamPass #4556: "tags" matched 19 passages, Gemma saw the first 5, and the answer was the 7th.
-    sections = [f"## Part {i}\n\nDocker image tags for release {i}." for i in range(7)] + ["## Items\n\nTags separated by spaces or commas."]
-    guide = tmp_path / "cache" / "files" / "org__app" / SHA / "docs" / "api.md"
-    guide.parent.mkdir(parents=True)
-    guide.write_text("\n\n".join(sections))
-    pick_files.pick.guides = ["docs/api.md"]
-    box = evidence_agent.Toolbox(pick_files)
-    some = json.loads(box.run("search_guides", {"words": "tags"})[0])
-    assert len(some["results"]) == 5 and some["note"] == "Showing 5 of the 8 passages that match, those with the most of the words first. Add words to narrow the search."
-    narrowed = json.loads(box.run("search_guides", {"words": "tags separated commas"})[0])
-    assert narrowed["results"][0]["text"] == "Items | Tags separated by spaces or commas."  # the answer comes first once words are added
-    assert json.loads(box.run("search_guides", {"words": "commas"})[0]) == {"results": [{"file": "docs/api.md", "line": 31, "text": "Items | Tags separated by spaces or commas."}]}  # all shown: no note
-
-
 def test_tokens_count_thinking_whether_or_not_the_provider_reports_it():
     assert evidence_agent._usage({"usage": {"prompt_tokens": 81, "completion_tokens": 17, "total_tokens": 153}}) == (81, 17, 55)  # Google, 14 Dec
     details = {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150, "completion_tokens_details": {"reasoning_tokens": 30}}

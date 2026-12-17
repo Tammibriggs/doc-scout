@@ -36,6 +36,7 @@ from docscout.llm.base import (
     HelpAnswer,
     HelpContext,
     LLMConnectionError,
+    LLMDisconnected,
     LLMError,
     LLMUnavailable,
     RepoContext,
@@ -91,6 +92,8 @@ class OpenAICompatClient:
                     raise LLMError(f"the LLM provider didn't answer in time: {exc}") from exc
                 self._sleep(wait)
                 continue
+            except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError) as exc:  # 16 Dec: both models, at once, with the network up
+                raise LLMDisconnected(f"the LLM provider closed the connection without answering: {exc}") from exc
             except httpx.HTTPError as exc:
                 raise LLMError(f"cannot reach LLM provider: {exc}") from exc
             self.last_statuses.append(resp.status_code)

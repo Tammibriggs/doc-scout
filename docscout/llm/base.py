@@ -35,6 +35,12 @@ class LLMConnectionError(LLMUnavailable):
     run whose model has answered before may wait and ask again (``docscout evidence`` does)."""
 
 
+class LLMDisconnected(LLMError):
+    """The provider closed or reset the connection without answering ("Server disconnected
+    without sending a response"). To most callers one failed call, as any LLMError; a long run
+    may wait and ask again, as after a dropped connection (``docscout evidence`` does)."""
+
+
 class Review(BaseModel):
     project_type: ProjectType
     api_style: ApiStyle

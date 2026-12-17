@@ -17,7 +17,7 @@ from docscout.analyze import evidence_verdict as verdicts
 from docscout.analyze.evidence_inputs import FileCache, Pick, PickFiles, guide_paths, load_or_gather, outside_docs_fix, passages, snapshot_path
 from docscout.analyze.spec_search import index_spec, shown
 from docscout.llm import evidence_agent
-from docscout.llm.base import LLMConnectionError, LLMError, LLMUnavailable
+from docscout.llm.base import LLMConnectionError, LLMDisconnected, LLMError, LLMUnavailable
 from docscout.llm.evidence_agent import LAST_TURN, TEXT_NUDGE, Answer, ask
 from docscout.run import evidence
 
@@ -376,6 +376,20 @@ def test_a_dropped_connection_is_waited_out_once_the_model_has_answered(pick_fil
     with pytest.raises(LLMUnavailable):
         ask(Client(down, down, down), pick_files, THREAD, tracer=tracing.Tracer(), provider="openai", conversation_id="ev-12", reconnect=reconnect)
     assert waits == [30, 30, 120]
+
+
+def test_a_connection_closed_without_an_answer_is_waited_out_too(pick_files):
+    # 16 Dec: TeamPass #4840 was lost when Google closed both models' connections, with the network up.
+    waits = []
+    reconnect = evidence_agent.Reconnect(waits=(30, 120), sleep=waits.append)
+    closed = LLMDisconnected("the LLM provider closed the connection without answering: Server disconnected")
+    run = ask(Client(closed), pick_files, THREAD, tracer=tracing.Tracer(), provider="openai", conversation_id="ev-13", reconnect=reconnect)
+    assert run.answer is None and run.error.startswith("the LLM provider closed") and waits == []  # before any answer: one failed call
+    client = Client(reply(call("search_spec", {"words": "submission data"}, "c1")), closed, reply(call("submit_answer", COUNTING, "c2")))
+    run = ask(client, pick_files, THREAD, tracer=tracing.Tracer(), provider="openai", conversation_id="ev-14", reconnect=reconnect)
+    assert run.answer is not None and waits == [30] and [c.reconnects for c in run.calls] == [0, 1]
+    run = ask(Client(closed, closed, closed), pick_files, THREAD, tracer=tracing.Tracer(), provider="openai", conversation_id="ev-15", reconnect=reconnect)
+    assert run.answer is None and run.calls[-1].reconnects == 2 and waits == [30, 30, 120]  # once the waits run out: the thread fails, the run goes on
 
 
 def test_tool_mistakes_are_told_to_gemma(pick_files):

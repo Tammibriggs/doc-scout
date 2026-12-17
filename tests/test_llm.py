@@ -254,6 +254,21 @@ def test_an_openai_compatible_provider_that_cant_be_reached_is_a_connection_erro
     assert isinstance(caught.value, LLMUnavailable)  # what stops other commands still stops them
 
 
+@pytest.mark.parametrize("drop", [httpx.RemoteProtocolError("Server disconnected without sending a response."),
+                                  httpx.ReadError("[Errno 104] Connection reset by peer")])  # fmt: skip
+def test_a_connection_the_provider_closes_without_answering_is_a_disconnect(drop):
+    # 16 Dec: TeamPass #4840 got "Server disconnected" from both Gemma models, with the network up.
+    from docscout.llm.base import LLMDisconnected, LLMUnavailable
+
+    def closes(req):
+        raise drop
+
+    client = OpenAICompatClient(base_url="https://llm.example/v1", model="m", api_key="k", transport=httpx.MockTransport(closes))
+    with pytest.raises(LLMDisconnected, match="closed the connection without answering") as caught:
+        client.chat([{"role": "user", "content": "hi"}])
+    assert not isinstance(caught.value, LLMUnavailable)  # to other commands, one failed call, as before
+
+
 def test_a_provider_that_wants_payment_cant_be_used():
     # 14 Dec: once the Google project's prepaid credit ran out, every call got 402 on both models,
     # and `docscout evidence` went on through all 23 projects, failing each thread.

@@ -25,7 +25,7 @@ from pydantic import BaseModel, ValidationError, field_validator
 from docscout.analyze.evidence_inputs import Pick, PickFiles
 from docscout.analyze.spec_search import FACTS
 from docscout.find.github import GitHubError
-from docscout.llm.base import LLMConnectionError, LLMError, LLMUnavailable
+from docscout.llm.base import LLMConnectionError, LLMDisconnected, LLMError, LLMUnavailable
 from docscout.tracing import AGENT_NAME, Tracer, parts_messages, split_thought
 
 log = logging.getLogger(__name__)
@@ -416,12 +416,24 @@ def _call(client: Any, messages: list[dict[str, Any]], tools: list[dict[str, Any
         t0 = clock()
         waits = list(reconnect.waits) if reconnect is not None else []
         reconnects = 0
+
+        def failed(exc: LLMError) -> tuple[None, ModelCall]:
+            call = ModelCall(model=str(getattr(client, "name", model)).split(":", 1)[-1], seconds=round(clock() - t0, 1),
+                             attempts=list(getattr(client, "last_statuses", [])), error=str(exc)[:300], reconnects=reconnects)  # fmt: skip
+            tracer.failed(span, type(exc).__name__, str(exc))
+            tracer.set(span, {"docscout.attempts": call.attempts, "docscout.reconnects": reconnects})
+            return None, call
+
         while True:
             try:
                 data = client.chat(messages, tools)
                 break
-            except LLMConnectionError as exc:
+            except (LLMConnectionError, LLMDisconnected) as exc:
+                # A closed connection is waited out like one that can't be made (16 Dec: TeamPass #4840
+                # was lost when Google closed both models' connections); when it can't be, it's one failed call.
                 if reconnect is None or not reconnect.answered or reconnects >= len(waits):
+                    if isinstance(exc, LLMDisconnected):
+                        return failed(exc)
                     tracer.failed(span, type(exc).__name__, str(exc))
                     tracer.set(span, {"docscout.reconnects": reconnects})
                     raise
@@ -433,11 +445,7 @@ def _call(client: Any, messages: list[dict[str, Any]], tools: list[dict[str, Any
                 tracer.failed(span, type(exc).__name__, str(exc))
                 raise
             except LLMError as exc:
-                call = ModelCall(model=str(getattr(client, "name", model)).split(":", 1)[-1], seconds=round(clock() - t0, 1),
-                                 attempts=list(getattr(client, "last_statuses", [])), error=str(exc)[:300], reconnects=reconnects)  # fmt: skip
-                tracer.failed(span, type(exc).__name__, str(exc))
-                tracer.set(span, {"docscout.attempts": call.attempts, "docscout.reconnects": reconnects})
-                return None, call
+                return failed(exc)
         if reconnect is not None:
             reconnect.answered = True
         seconds = round(clock() - t0, 1)

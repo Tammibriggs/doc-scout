@@ -221,8 +221,13 @@ class Toolbox:
             words = str(args.get("words") or "").strip()
             if not words:
                 raise ToolError("search_guides needs words to search for")
-            found = self.files.search_guides(words)
-            note = None if found else ("No passage matches. Try other words." if self.files.pick.guides else "The repo has no Markdown docs that DocScout found.")
+            found, matching = self.files.find_in_guides(words)
+            if not found:
+                note = "No passage matches. Try other words." if self.files.pick.guides else "The repo has no Markdown docs that DocScout found."
+            elif matching > len(found):  # 14 Dec: TeamPass #4556's answer was the 7th of 19 passages for "tags", and Gemma saw 5
+                note = f"Showing {len(found)} of the {matching} passages that match, those with the most of the words first. Add words to narrow the search."
+            else:
+                note = None
         else:
             raise ToolError(f"there's no tool named {name!r}")
         return json.dumps({"results": found, "note": note} if note else {"results": found}, ensure_ascii=False), len(found)

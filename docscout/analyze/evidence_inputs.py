@@ -397,14 +397,19 @@ class PickFiles:
         return self._guides
 
     def search_guides(self, words: str, limit: int = GUIDE_RESULTS) -> list[dict[str, Any]]:
+        return self.find_in_guides(words, limit)[0]
+
+    def find_in_guides(self, words: str, limit: int = GUIDE_RESULTS) -> tuple[list[dict[str, Any]], int]:
+        """The ``limit`` passages that match the most of the words (then by folder depth, file and
+        line), and how many passages match any of them."""
         if self._passages is None:
             self._passages = [p for path, text in self.guides().items() for p in passages(path, text)]
         wanted = [w for w in dict.fromkeys(tokens(words)) if len(w) > 1]
         if not wanted:
-            return []
+            return [], 0
         scored = [(-sum(1 for w in wanted if w in p.words), p.path.count("/"), p.path, p.line, p) for p in self._passages]
-        best = sorted((s for s in scored if s[0] < 0), key=lambda s: s[:4])[:limit]
-        return [{"file": p.path, "line": p.line, "text": p.text} for *_rest, p in best]
+        matching = sorted((s for s in scored if s[0] < 0), key=lambda s: s[:4])
+        return [{"file": p.path, "line": p.line, "text": p.text} for *_rest, p in matching[:limit]], len(matching)
 
     def readable(self) -> bool:
         """Whether DocScout can read any of the API's docs: a spec, or a guide besides the README."""
